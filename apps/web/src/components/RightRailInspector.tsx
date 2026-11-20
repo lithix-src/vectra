@@ -1,14 +1,7 @@
 "use client";
 
 import React from "react";
-import {
-  Bot,
-  ExternalLink,
-  FileEdit,
-  GitBranch,
-  ShieldCheck,
-  Sliders,
-} from "lucide-react";
+import { Bot, ExternalLink, FileEdit, GitBranch, ShieldCheck, Sliders } from "lucide-react";
 import AssociationNavigator from "@/components/AssociationNavigator";
 import ContextMatchBanner from "@/components/ContextMatchBanner";
 import CopilotBriefPanel from "@/components/CopilotBriefPanel";
@@ -16,12 +9,8 @@ import WikilinkNoteEditor from "@/components/WikilinkNoteEditor";
 import { RightInspectorTab } from "@/hooks/useVectraWorkspace";
 import { NodeContextMatchResult } from "@/lib/contextMatcher";
 import {
-  AssociativeEdgeItem,
-  CanonicalNodeItem,
-  CopilotStructuredResponse,
-  LocalLLMStatus,
-  RelationType,
-  VariantLens,
+  AssociativeEdgeItem, CanonicalNodeItem, CopilotStructuredResponse,
+  LocalLLMStatus, RelationType, VariantLens,
 } from "@/types/vectra";
 
 interface RightRailInspectorProps {
@@ -65,18 +54,9 @@ interface RightRailInspectorProps {
 }
 
 const LENS_BADGE: Record<VariantLens, { label: string; style: string }> = {
-  c_suite: {
-    label: "Executive Lens (ROI & Risk)",
-    style: "bg-sky-500/15 text-sky-300 border-sky-500/35",
-  },
-  cto: {
-    label: "Architect Lens (Latency & Stack)",
-    style: "bg-emerald-500/15 text-emerald-300 border-emerald-500/35",
-  },
-  contrarian: {
-    label: "Skeptic Lens (Failure Modes)",
-    style: "bg-rose-500/15 text-rose-300 border-rose-500/35",
-  },
+  c_suite: { label: "Executive Lens (ROI & Risk)", style: "bg-sky-500/15 text-sky-300 border-sky-500/35" },
+  cto: { label: "Architect Lens (Latency & Stack)", style: "bg-emerald-500/15 text-emerald-300 border-emerald-500/35" },
+  contrarian: { label: "Skeptic Lens (Failure Modes)", style: "bg-rose-500/15 text-rose-300 border-rose-500/35" },
 };
 
 const MATURITY_LABEL: Record<string, string> = {
@@ -85,62 +65,38 @@ const MATURITY_LABEL: Record<string, string> = {
   research: "Emerging Research",
 };
 
-export default function RightRailInspector({
-  nodes,
-  edges,
-  nodeMatchMap,
-  selectedNode,
-  rightTab,
-  variantLens,
-  activeVertical,
-  contextQuery,
-  relationFilter,
-  lassoNodeIds,
-  weightSliderValue,
-  llmStatus,
-  copilotQuestion,
-  copilotLoading,
-  copilotResponse,
-  pptxDownloading,
-  briefDownloading,
-  onSelectNode,
-  onSetRightTab,
-  onSetCopilotQuestion,
-  onWeightCommit,
-  onSaveNote,
-  onScopeNeighborhood,
-  onToggleLassoNode,
-  onCreateTypedEdge,
-  onQuickLassoSubgraph,
-  onOpenLLMModal,
-  onOpenCypherModal,
-  onRunCopilotQuery,
-  onDownloadPptx,
-  onDownloadBriefMarkdown,
-  getLensSummary,
-}: RightRailInspectorProps) {
+export default function RightRailInspector(props: RightRailInspectorProps) {
+  const {
+    nodes, edges, nodeMatchMap, selectedNode, rightTab, variantLens, activeVertical,
+    contextQuery, relationFilter, lassoNodeIds, weightSliderValue, llmStatus, copilotQuestion,
+    copilotLoading, copilotResponse, pptxDownloading, briefDownloading, onSelectNode,
+    onSetRightTab, onSetCopilotQuestion, onWeightCommit, onSaveNote, onScopeNeighborhood,
+    onToggleLassoNode, onCreateTypedEdge, onQuickLassoSubgraph, onOpenLLMModal,
+    onOpenCypherModal, onRunCopilotQuery, onDownloadPptx, onDownloadBriefMarkdown, getLensSummary,
+  } = props;
+
   const scopedNodes =
     lassoNodeIds.length > 0 ? nodes.filter((n) => lassoNodeIds.includes(n.id)) : nodes.slice(0, 4);
   const selectedMatch = selectedNode ? nodeMatchMap[selectedNode.id] : undefined;
   const assocCount = selectedMatch?.associationCount ?? 0;
   const lensInfo = LENS_BADGE[variantLens];
 
+  const tabBtnClass = (tab: RightInspectorTab, activeStyle: string) =>
+    `flex-1 py-1.5 px-1.5 rounded text-[11px] font-medium whitespace-nowrap transition flex items-center justify-center gap-1 ${
+      rightTab === tab ? activeStyle : "text-slate-400 hover:text-slate-200"
+    }`;
+
   return (
     <aside
       id="right-rail-inspector"
       className="col-span-4 border-l border-slate-800 bg-[#0D131F] flex flex-col min-h-0 overflow-hidden"
     >
-      {/* Clear, Plain-English 4-Tab Bar */}
       <div className="h-11 shrink-0 border-b border-slate-800 bg-[#101722] px-2 flex items-center gap-1">
         <button
           id="right-tab-associations"
           type="button"
           onClick={() => onSetRightTab("associations")}
-          className={`flex-1 py-1.5 px-1.5 rounded text-[11px] font-medium whitespace-nowrap transition flex items-center justify-center gap-1 ${
-            rightTab === "associations"
-              ? "bg-sky-500/20 text-sky-200 border border-sky-500/40 font-semibold"
-              : "text-slate-400 hover:text-slate-200"
-          }`}
+          className={tabBtnClass("associations", "bg-sky-500/20 text-sky-200 border border-sky-500/40 font-semibold")}
         >
           <GitBranch className="w-3.5 h-3.5 shrink-0" />
           <span>Connections ({assocCount})</span>
@@ -149,11 +105,7 @@ export default function RightRailInspector({
           id="right-tab-citations"
           type="button"
           onClick={() => onSetRightTab("citations")}
-          className={`flex-1 py-1.5 px-1.5 rounded text-[11px] font-medium whitespace-nowrap transition flex items-center justify-center gap-1 ${
-            rightTab === "citations"
-              ? "bg-sky-500/20 text-sky-200 border border-sky-500/40 font-semibold"
-              : "text-slate-400 hover:text-slate-200"
-          }`}
+          className={tabBtnClass("citations", "bg-sky-500/20 text-sky-200 border border-sky-500/40 font-semibold")}
         >
           <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
           <span>Sources ({selectedNode?.sources.length || 0})</span>
@@ -162,11 +114,7 @@ export default function RightRailInspector({
           id="right-tab-notes"
           type="button"
           onClick={() => onSetRightTab("notes")}
-          className={`flex-1 py-1.5 px-1.5 rounded text-[11px] font-medium whitespace-nowrap transition flex items-center justify-center gap-1 ${
-            rightTab === "notes"
-              ? "bg-amber-500/20 text-amber-200 border border-amber-500/40 font-semibold"
-              : "text-slate-400 hover:text-slate-200"
-          }`}
+          className={tabBtnClass("notes", "bg-amber-500/20 text-amber-200 border border-amber-500/40 font-semibold")}
         >
           <FileEdit className="w-3.5 h-3.5 shrink-0" />
           <span>Notes</span>
@@ -175,11 +123,7 @@ export default function RightRailInspector({
           id="right-tab-copilot"
           type="button"
           onClick={() => onSetRightTab("copilot")}
-          className={`flex-1 py-1.5 px-1.5 rounded text-[11px] font-medium whitespace-nowrap transition flex items-center justify-center gap-1 ${
-            rightTab === "copilot"
-              ? "bg-emerald-500/20 text-emerald-200 border border-emerald-500/40 font-semibold"
-              : "text-slate-400 hover:text-slate-200"
-          }`}
+          className={tabBtnClass("copilot", "bg-emerald-500/20 text-emerald-200 border border-emerald-500/40 font-semibold")}
         >
           <Bot className="w-3.5 h-3.5 shrink-0" />
           <span>AI Brief ({lassoNodeIds.length || 4})</span>
@@ -187,7 +131,6 @@ export default function RightRailInspector({
       </div>
 
       <div className="flex-1 overflow-y-auto p-3 flex flex-col gap-3">
-        {/* Single-Topic Header (shown on Connections / Sources / Notes; hidden on multi-topic AI Brief) */}
         {selectedNode && rightTab !== "copilot" && (
           <>
             <div className="bg-[#101722] border border-slate-800 rounded-md p-3 space-y-2">
@@ -215,7 +158,6 @@ export default function RightRailInspector({
                 {getLensSummary(selectedNode)}
               </p>
 
-              {/* Labeled Priority Multiplier Control */}
               <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-800/80 text-[11px]">
                 <label
                   htmlFor="consultant-weight-slider"
@@ -273,9 +215,7 @@ export default function RightRailInspector({
         {rightTab === "citations" && selectedNode && (
           <div id="verified-citation-drawer" className="flex flex-col gap-2.5">
             <div className="flex items-center justify-between text-[11px]">
-              <span className="font-medium text-slate-300">
-                Verified Primary Sources & Quotes
-              </span>
+              <span className="font-medium text-slate-300">Verified Primary Sources & Quotes</span>
               <span className="text-[10px] font-mono text-emerald-400">Tenant Verified</span>
             </div>
 
@@ -303,7 +243,9 @@ export default function RightRailInspector({
                   “{src.exact_quote}”
                 </blockquote>
                 <div className="flex items-center justify-between pt-0.5">
-                  <span className="text-[10px] font-mono text-slate-400 uppercase">{src.source_type}</span>
+                  <span className="text-[10px] font-mono text-slate-400 uppercase">
+                    {src.source_type}
+                  </span>
                   <a
                     href={src.direct_url}
                     target="_blank"

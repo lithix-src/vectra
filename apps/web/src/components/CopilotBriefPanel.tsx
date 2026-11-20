@@ -2,29 +2,14 @@
 
 import React from "react";
 import {
-  AlertTriangle,
-  Bot,
-  CalendarCheck,
-  CheckCircle2,
-  Download,
-  ExternalLink,
-  FileText,
-  Layers,
-  ShieldCheck,
-  Sparkles,
-  X,
+  AlertTriangle, Bot, CalendarCheck, CheckCircle2, Download,
+  ExternalLink, FileText, Layers, ShieldCheck, Sparkles, X,
 } from "lucide-react";
 import {
-  LENS_HUMAN_LABEL,
-  PROMPT_TEMPLATES,
-  splitLeadPhrase,
-  splitReadableBlocks,
+  LENS_HUMAN_LABEL, PROMPT_TEMPLATES, splitLeadPhrase, splitReadableBlocks,
 } from "@/lib/copilotFormatting";
 import {
-  CanonicalNodeItem,
-  CopilotStructuredResponse,
-  LocalLLMStatus,
-  VariantLens,
+  CanonicalNodeItem, CopilotStructuredResponse, LocalLLMStatus, VariantLens,
 } from "@/types/vectra";
 
 interface CopilotBriefPanelProps {
@@ -47,32 +32,21 @@ interface CopilotBriefPanelProps {
   onDownloadBriefMarkdown: () => void;
 }
 
-export default function CopilotBriefPanel({
-  scopedNodes,
-  lassoNodeIds,
-  variantLens,
-  llmStatus,
-  copilotQuestion,
-  copilotLoading,
-  copilotResponse,
-  pptxDownloading,
-  briefDownloading,
-  onSelectNode,
-  onToggleLassoNode,
-  onQuickLassoSubgraph,
-  onSetCopilotQuestion,
-  onOpenLLMModal,
-  onRunCopilotQuery,
-  onDownloadPptx,
-  onDownloadBriefMarkdown,
-}: CopilotBriefPanelProps) {
+export default function CopilotBriefPanel(props: CopilotBriefPanelProps) {
+  const {
+    scopedNodes, lassoNodeIds, variantLens, llmStatus, copilotQuestion, copilotLoading,
+    copilotResponse, pptxDownloading, briefDownloading, onSelectNode, onToggleLassoNode,
+    onQuickLassoSubgraph, onSetCopilotQuestion, onOpenLLMModal, onRunCopilotQuery,
+    onDownloadPptx, onDownloadBriefMarkdown,
+  } = props;
+
   const parsedAnswer = copilotResponse
     ? splitReadableBlocks(copilotResponse.executive_answer)
     : null;
 
   return (
     <div id="subgraph-copilot-panel" className="flex flex-col gap-3">
-      {/* 1. Clear Purpose Header & Local Model Status */}
+      {/* 1. Purpose Header, Topic Scope & Prompt Controls */}
       <div className="bg-[#101722] border border-slate-800 rounded-md p-3 space-y-2.5">
         <div className="flex items-start justify-between gap-2">
           <div>
@@ -99,7 +73,6 @@ export default function CopilotBriefPanel({
           </button>
         </div>
 
-        {/* Scoped Topics Bar */}
         <div className="bg-[#090D14] border border-slate-800/90 rounded p-2 space-y-1.5">
           <div className="flex items-center justify-between text-[11px]">
             <span className="text-slate-300 font-medium">
@@ -145,7 +118,6 @@ export default function CopilotBriefPanel({
           </div>
         </div>
 
-        {/* 1-Click Question Starters */}
         <div className="space-y-1">
           <div className="text-[10px] font-medium text-slate-400">Suggested Questions:</div>
           <div className="flex flex-wrap gap-1">
@@ -171,7 +143,6 @@ export default function CopilotBriefPanel({
           className="w-full bg-[#090D14] border border-slate-700 focus:border-emerald-400 rounded p-2 text-xs text-slate-100 leading-relaxed focus:outline-none"
         />
 
-        {/* Primary Generate CTA + Secondary Export Buttons */}
         <div className="flex items-center gap-1.5">
           <button
             id="run-subgraph-copilot-btn"
@@ -208,10 +179,9 @@ export default function CopilotBriefPanel({
         </div>
       </div>
 
-      {/* 2. Structured, Scannable Executive Brief Output */}
+      {/* 2. Structured Executive Brief Output */}
       {copilotResponse && parsedAnswer && (
         <div id="copilot-structured-response" className="flex flex-col gap-2.5 pb-2">
-          {/* Bottom-Line Answer Card */}
           <section className="bg-[#101722] border border-emerald-500/35 rounded-md p-3.5 space-y-2">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <span className="text-[11px] font-semibold uppercase tracking-wide text-emerald-400 flex items-center gap-1.5">
@@ -249,7 +219,6 @@ export default function CopilotBriefPanel({
             )}
           </section>
 
-          {/* Key Topic Takeaways */}
           {copilotResponse.architectural_implications.length > 0 && (
             <section className="bg-[#101722] border border-slate-800 rounded-md p-3 space-y-2">
               <h3 className="text-[11px] font-semibold uppercase tracking-wide text-sky-400 flex items-center gap-1.5">
@@ -273,7 +242,6 @@ export default function CopilotBriefPanel({
             </section>
           )}
 
-          {/* Risks & Watchouts */}
           {copilotResponse.contrarian_risks.length > 0 && (
             <section className="bg-[#101722] border border-slate-800 rounded-md p-3 space-y-2">
               <h3 className="text-[11px] font-semibold uppercase tracking-wide text-rose-400 flex items-center gap-1.5">
@@ -297,7 +265,6 @@ export default function CopilotBriefPanel({
             </section>
           )}
 
-          {/* 90-Day Action Plan */}
           {copilotResponse.recommended_90_day_actions.length > 0 && (
             <section className="bg-[#101722] border border-slate-800 rounded-md p-3 space-y-2">
               <h3 className="text-[11px] font-semibold uppercase tracking-wide text-amber-400 flex items-center gap-1.5">
@@ -323,7 +290,6 @@ export default function CopilotBriefPanel({
             </section>
           )}
 
-          {/* Collapsible Grounding Citations & Zero-Trust MCP Provenance */}
           <details className="bg-[#101722] border border-slate-800 rounded-md p-2.5 text-xs group">
             <summary className="cursor-pointer list-none flex items-center justify-between text-[11px] text-slate-300 font-medium">
               <span className="flex items-center gap-1.5">

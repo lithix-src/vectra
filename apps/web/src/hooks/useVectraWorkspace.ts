@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useVectraDeliverables } from "@/hooks/useVectraDeliverables";
 import { useVectraRuntimeActions } from "@/hooks/useVectraRuntimeActions";
+import { getErrorMessage, vectraFetch } from "@/lib/apiClient";
 import {
   evaluateNodeContextMatch,
   getNodeAssociations,
@@ -10,14 +12,25 @@ import {
 import {
   AssociativeEdgeItem,
   CanonicalNodeItem,
-  CopilotStructuredResponse,
   RelationType,
   UserIntegrationItem,
   VariantLens,
 } from "@/types/vectra";
 
-const TENANT_QS = "tenant_user_id=erik&tenant_org_id=vectra-advisory";
 export type RightInspectorTab = "associations" | "citations" | "notes" | "copilot";
+
+interface GraphApiPayload {
+  nodes?: CanonicalNodeItem[];
+  edges?: AssociativeEdgeItem[];
+}
+
+interface IntegrationsApiPayload {
+  integrations?: UserIntegrationItem[];
+}
+
+interface NoteSyncPayload {
+  upserted_edges?: unknown[];
+}
 
 export function useVectraWorkspace() {
   const [nodes, setNodes] = useState<CanonicalNodeItem[]>([]);
@@ -42,19 +55,6 @@ export function useVectraWorkspace() {
   const [statusToast, setStatusToast] = useState<string | null>(null);
   const [ingestModalOpen, setIngestModalOpen] = useState<boolean>(false);
 
-  const [cypherModalOpen, setCypherModalOpen] = useState<boolean>(false);
-  const [cypherSql, setCypherSql] = useState<string>("");
-  const [cypherGraphName, setCypherGraphName] = useState<string>("vectra_knowledge_graph");
-  const [cypherLoading, setCypherLoading] = useState<boolean>(false);
-
-  const [copilotQuestion, setCopilotQuestion] = useState<string>(
-    "Synthesize the audited production ROI, p99 latency architecture, and SR 11-7 / EU AI Act governance risks across this lassoed subgraph."
-  );
-  const [copilotLoading, setCopilotLoading] = useState<boolean>(false);
-  const [copilotResponse, setCopilotResponse] = useState<CopilotStructuredResponse | null>(null);
-  const [pptxDownloading, setPptxDownloading] = useState<boolean>(false);
-  const [briefDownloading, setBriefDownloading] = useState<boolean>(false);
-
   const triggerToast = useCallback((msg: string) => {
     setStatusToast(msg);
     setTimeout(() => setStatusToast((prev) => (prev === msg ? null : prev)), 4500);
@@ -63,60 +63,34 @@ export function useVectraWorkspace() {
   const fetchWorkspaceData = useCallback(
     async (verticalOverride?: string, preserveSelection = true) => {
       const targetVert = verticalOverride ?? activeVertical;
-      const [graphRes, integRes] = await Promise.all([
-        fetch(`/api/graph?vertical=${encodeURIComponent(targetVert)}&${TENANT_QS}`),
-        fetch(`/api/integrations?${TENANT_QS}`),
+      const [graphRes, integRes] = await Promise.allSettled([
+        vectraFetch<GraphApiPayload>(`/api/graph?vertical=${encodeURIComponent(targetVert)}`),
+        vectraFetch<IntegrationsApiPayload>("/api/integrations"),
       ]);
-      if (graphRes.ok) {
-        const data = await graphRes.json();
-        setNodes(data.nodes || []);
-        setEdges(data.edges || []);
-        if (data.nodes?.length > 0) {
+
+      if (graphRes.status === "fulfilled") {
+        const nextNodes = graphRes.value.nodes || [];
+        setNodes(nextNodes);
+        setEdges(graphRes.value.edges || []);
+        if (nextNodes.length > 0) {
           setSelectedNodeId((prev) =>
-            preserveSelection && prev && data.nodes.some((n: CanonicalNodeItem) => n.id === prev)
+            preserveSelection && prev && nextNodes.some((n) => n.id === prev)
               ? prev
-              : data.nodes[0].id
+              : nextNodes[0].id
           );
         }
+      } else {
+        triggerToast(`Failed to load knowledge graph: ${getErrorMessage(graphRes.reason)}`);
       }
-      if (integRes.ok) {
-        const idata = await integRes.json();
-        setIntegrations(idata.integrations || []);
+
+      if (integRes.status === "fulfilled") {
+        setIntegrations(integRes.value.integrations || []);
+      } else {
+        triggerToast(`Failed to load integrations: ${getErrorMessage(integRes.reason)}`);
       }
     },
-    [activeVertical]
+    [activeVertical, triggerToast]
   );
-
-  const runtime = useVectraRuntimeActions({
-    activeVertical, variantLens, lassoNodeIds, fetchWorkspaceData, triggerToast,
-  });
-  const { setLLMModalOpen, setMCPModalOpen, setCollectorModalOpen } = runtime;
-
-  useEffect(() => {
-    fetchWorkspaceData("All Verticals", false);
-    runtime.fetchLocalLLMStatus();
-    runtime.fetchCollectorPacks();
-  }, []);
-
-  useEffect(() => {
-    const down = (e: KeyboardEvent) => {
-      if (e.key === "k" && (e.metaKey || e.ctrlKey)) {
-        e.preventDefault();
-        setCmdkOpen((open) => !open);
-      } else if (e.key === "Escape") {
-        setCmdkOpen(false);
-        setIngestModalOpen(false);
-        setCypherModalOpen(false);
-        setLLMModalOpen(false);
-        setMCPModalOpen(false);
-        setCollectorModalOpen(false);
-        setConnectModeSourceId(null);
-        setLassoModeActive(false);
-      }
-    };
-    window.addEventListener("keydown", down, true);
-    return () => window.removeEventListener("keydown", down, true);
-  }, [setLLMModalOpen, setMCPModalOpen, setCollectorModalOpen]);
 
   const nodeMatchMap = useMemo(() => {
     const map: Record<string, NodeContextMatchResult> = {};
@@ -157,13 +131,63 @@ export function useVectraWorkspace() {
     () =>
       visibleNodes.find((n) => n.id === selectedNodeId) ||
       nodes.find((n) => n.id === selectedNodeId) ||
-      visibleNodes[0] || nodes[0] || null,
+      visibleNodes[0] ||
+      nodes[0] ||
+      null,
     [visibleNodes, nodes, selectedNodeId]
   );
 
+  const runtime = useVectraRuntimeActions({
+    activeVertical,
+    variantLens,
+    lassoNodeIds,
+    fetchWorkspaceData,
+    triggerToast,
+  });
+  const deliverables = useVectraDeliverables({
+    nodes,
+    visibleNodes,
+    activeVertical,
+    variantLens,
+    lassoNodeIds,
+    setLassoNodeIds,
+    fetchWorkspaceData,
+    triggerToast,
+  });
+
+  const { setLLMModalOpen, setMCPModalOpen, setCollectorModalOpen } = runtime;
+  const { setCypherModalOpen } = deliverables;
+
+  useEffect(() => {
+    fetchWorkspaceData("All Verticals", false);
+    runtime.fetchLocalLLMStatus();
+    runtime.fetchCollectorPacks();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (e.key === "k" && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        setCmdkOpen((open) => !open);
+      } else if (e.key === "Escape") {
+        setCmdkOpen(false);
+        setIngestModalOpen(false);
+        setCypherModalOpen(false);
+        setLLMModalOpen(false);
+        setMCPModalOpen(false);
+        setCollectorModalOpen(false);
+        setConnectModeSourceId(null);
+        setLassoModeActive(false);
+      }
+    };
+    window.addEventListener("keydown", down, true);
+    return () => window.removeEventListener("keydown", down, true);
+  }, [setCypherModalOpen, setLLMModalOpen, setMCPModalOpen, setCollectorModalOpen]);
+
   useEffect(() => {
     if (selectedNode) setWeightSliderValue(selectedNode.consultant_weight);
-  }, [selectedNode?.id, selectedNode?.consultant_weight]);
+  }, [selectedNode]);
 
   const handleVerticalChange = async (vertical: string) => {
     setActiveVertical(vertical);
@@ -174,43 +198,59 @@ export function useVectraWorkspace() {
   const handleWeightCommit = async (newWeight: number) => {
     if (!selectedNode) return;
     setWeightSliderValue(newWeight);
-    const res = await fetch(`/api/nodes/${selectedNode.id}/weight?${TENANT_QS}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ consultant_weight: newWeight }),
-    });
-    if (res.ok) {
+    try {
+      await vectraFetch(`/api/nodes/${selectedNode.id}/weight`, {
+        method: "PATCH",
+        json: { consultant_weight: newWeight },
+      });
       await fetchWorkspaceData(activeVertical, true);
       triggerToast(`Updated Consultant Weight to ${newWeight.toFixed(1)}x — Recomputed Composite Score`);
+    } catch (err) {
+      triggerToast(`Failed to update weight: ${getErrorMessage(err)}`);
     }
   };
 
-  const handleSaveNoteAndSyncWikilinks = async (nodeId: string, markdownContent: string, relationType: RelationType) => {
-    const res = await fetch(`/api/nodes/${nodeId}/note?${TENANT_QS}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ markdown_content: markdownContent, default_relation_type: relationType }),
-    });
-    if (res.ok) {
-      const payload = await res.json();
+  const handleSaveNoteAndSyncWikilinks = async (
+    nodeId: string,
+    markdownContent: string,
+    relationType: RelationType
+  ) => {
+    try {
+      const payload = await vectraFetch<NoteSyncPayload>(`/api/nodes/${nodeId}/note`, {
+        method: "PUT",
+        json: { markdown_content: markdownContent, default_relation_type: relationType },
+      });
       await fetchWorkspaceData(activeVertical, true);
-      triggerToast(`Synced ${payload.upserted_edges?.length || 0} [[Wikilink]] associative edge(s) onto live WebGL graph`);
+      triggerToast(
+        `Synced ${payload.upserted_edges?.length || 0} [[Wikilink]] associative edge(s) onto live WebGL graph`
+      );
+    } catch (err) {
+      triggerToast(`Failed to save note & sync links: ${getErrorMessage(err)}`);
     }
   };
 
-  const handleCreateEdgeBetween = async (sourceId: string, targetId: string, relationType: RelationType, rationaleNote?: string) => {
+  const handleCreateEdgeBetween = async (
+    sourceId: string,
+    targetId: string,
+    relationType: RelationType,
+    rationaleNote?: string
+  ) => {
     setConnectModeSourceId(null);
-    const res = await fetch(`/api/edges?${TENANT_QS}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        source_node_id: sourceId, target_node_id: targetId, relation_type: relationType,
-        weight: 2.5, consultant_note: rationaleNote || "Connected interactively on VECTRA Canvas",
-      }),
-    });
-    if (res.ok) {
+    try {
+      await vectraFetch("/api/edges", {
+        method: "POST",
+        json: {
+          source_node_id: sourceId,
+          target_node_id: targetId,
+          relation_type: relationType,
+          weight: 2.5,
+          consultant_note: rationaleNote || "Connected interactively on VECTRA Canvas",
+        },
+      });
       await fetchWorkspaceData(activeVertical, true);
       triggerToast(`Created ${relationType} association on Knowledge Graph`);
+    } catch (err) {
+      triggerToast(`Failed to create association: ${getErrorMessage(err)}`);
     }
   };
 
@@ -243,143 +283,6 @@ export function useVectraWorkspace() {
     triggerToast(`Lassoed ${topIds.length} context-matched nodes into Subgraph Co-Pilot`);
   };
 
-  const handleRunCopilotQuery = async () => {
-    setCopilotLoading(true);
-    try {
-      const sourcePool = visibleNodes.length > 0 ? visibleNodes : nodes;
-      const targetIds = lassoNodeIds.length > 0 ? lassoNodeIds : sourcePool.slice(0, 4).map((n) => n.id);
-      if (lassoNodeIds.length === 0) setLassoNodeIds(targetIds);
-      const res = await fetch(`/api/copilot/query?${TENANT_QS}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          node_ids: targetIds,
-          question: copilotQuestion,
-          variant_lens: variantLens,
-          industry_vertical: activeVertical,
-        }),
-      });
-      if (res.ok) {
-        const data: CopilotStructuredResponse = await res.json();
-        setCopilotResponse(data);
-        triggerToast(
-          `Subgraph Co-Pilot synthesized ${data.subgraph_node_count} nodes & ${data.citations_used.length} citations`
-        );
-      }
-    } finally {
-      setCopilotLoading(false);
-    }
-  };
-
-  const downloadDeliverable = async (endpoint: string, filename: string, setBusy: (b: boolean) => void) => {
-    setBusy(true);
-    try {
-      const sourcePool = visibleNodes.length > 0 ? visibleNodes : nodes;
-      const targetIds = lassoNodeIds.length > 0 ? lassoNodeIds : sourcePool.slice(0, 5).map((n) => n.id);
-      const res = await fetch(`${endpoint}?${TENANT_QS}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          deck_title: `VECTRA Executive Readout — ${activeVertical}`,
-          node_ids: targetIds,
-          variant_lens: variantLens,
-          industry_vertical: activeVertical,
-          copilot_synthesis: copilotResponse?.executive_answer || null,
-        }),
-      });
-      if (res.ok) {
-        const blob = await res.blob();
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = filename;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        window.URL.revokeObjectURL(url);
-        triggerToast(`Downloaded ${filename} (${(blob.size / 1024).toFixed(1)} KB)`);
-      }
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleDownloadPptx = () =>
-    downloadDeliverable(
-      "/api/export/pptx",
-      `VECTRA_Executive_Readout_${variantLens.toUpperCase()}.pptx`,
-      setPptxDownloading
-    );
-
-  const handleDownloadBriefMarkdown = () =>
-    downloadDeliverable("/api/export/brief", "VECTRA_Executive_Brief.md", setBriefDownloading);
-
-  const handleOpenCypherModal = async () => {
-    setCypherModalOpen(true);
-    setCypherLoading(true);
-    try {
-      const res = await fetch(`/api/graph/cypher?vertical=${encodeURIComponent(activeVertical)}&${TENANT_QS}`);
-      if (res.ok) {
-        const data = await res.json();
-        setCypherSql(data.open_cypher_sql || "");
-        setCypherGraphName(data.graph_name || "vectra_knowledge_graph");
-      }
-    } finally {
-      setCypherLoading(false);
-    }
-  };
-
-  const handleLaunchBoardroomMode = async () => {
-    const sourcePool = visibleNodes.length > 0 ? visibleNodes : nodes;
-    const targetIds = lassoNodeIds.length > 0 ? lassoNodeIds : sourcePool.map((n) => n.id);
-    const res = await fetch(`/api/present/session?${TENANT_QS}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        title: `VECTRA Boardroom Briefing — ${activeVertical}`,
-        node_ids: targetIds,
-        variant_lens: variantLens,
-        industry_vertical: activeVertical,
-        copilot_synthesis: copilotResponse?.executive_answer || null,
-      }),
-    });
-    if (res.ok) {
-      const session = await res.json();
-      window.location.href = `/present/${session.session_id}`;
-    }
-  };
-
-  const handleRefreshIntegration = async (provider: string) => {
-    const res = await fetch(`/api/integrations/${provider}/refresh?${TENANT_QS}`, { method: "POST" });
-    if (res.ok) {
-      await fetchWorkspaceData(activeVertical, true);
-      triggerToast(`Temporal Worker decrypted & rotated ${provider} credentials in-memory (Status: HEALTHY)`);
-    }
-  };
-
-  const handleSimulateInboundNewsletter = async () => {
-    const res = await fetch(`/api/webhooks/inbound-email?${TENANT_QS}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        recipient: "intel+erik@ingest.vectra.ai",
-        sender_publication: "Stratechery Executive Dispatch",
-        author_handle: "@benthompson",
-        subject: "Agentic KYC & Real-Time Fraud Settlement Pipelines",
-        direct_url: "https://stratechery.com/2026/deterministic-state-graphs-in-banking/",
-        extracted_quote:
-          "[LIVE WEBHOOK INGEST] Tier-1 compliance teams confirmed that coupling Temporal state graphs with grammar-masked vLLM verifiers cut manual AML escalations by an additional 19% in Q4.",
-        industry_verticals: ["Financial Services", "Cross-Industry Horizontal"],
-      }),
-    });
-    if (res.ok) {
-      await fetchWorkspaceData(activeVertical, true);
-      triggerToast(
-        "Ingested paid newsletter via intel+erik@ingest.vectra.ai & clustered onto Canonical Node (cosine > 0.84)"
-      );
-    }
-  };
-
   return {
     nodes, visibleNodes, edges, visibleEdges, nodeMatchMap, integrations,
     activeVertical, variantLens, setVariantLens,
@@ -387,15 +290,11 @@ export function useVectraWorkspace() {
     centerMode, setCenterMode, selectedNode, setSelectedNodeId, rightTab, setRightTab,
     lassoModeActive, setLassoModeActive, lassoNodeIds, connectModeSourceId, setConnectModeSourceId,
     weightSliderValue, cmdkOpen, setCmdkOpen, statusToast, triggerToast,
-    ingestModalOpen, setIngestModalOpen, cypherModalOpen, setCypherModalOpen,
-    cypherSql, cypherGraphName, cypherLoading, copilotQuestion, setCopilotQuestion,
-    copilotLoading, copilotResponse, pptxDownloading, briefDownloading,
+    ingestModalOpen, setIngestModalOpen,
     fetchWorkspaceData, handleVerticalChange, handleWeightCommit,
     handleSaveNoteAndSyncWikilinks, handleCreateEdgeBetween, handleUpdateLassoNodes,
     handleToggleLassoNode, handleScopeNeighborhood, handleQuickLassoSubgraph,
-    handleRunCopilotQuery, handleDownloadPptx, handleDownloadBriefMarkdown,
-    handleOpenCypherModal, handleLaunchBoardroomMode, handleRefreshIntegration,
-    handleSimulateInboundNewsletter,
+    ...deliverables,
     ...runtime,
   };
 }
