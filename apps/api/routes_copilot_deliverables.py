@@ -5,7 +5,8 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List
 
-from fastapi import APIRouter
+from auth import coerce_tenant_context, resolve_tenant_context
+from fastapi import APIRouter, Depends
 from fastapi.responses import Response
 from graph_service import build_rls_graph_payload
 from llm_runtime import CopilotLLMGeneration, generate_local_rag_synthesis
@@ -18,9 +19,11 @@ from schemas import (
     CreatePresentationSessionRequest,
     ExportPptxRequest,
 )
+from state_store import get_state_store
 from vectra_db import TenantContext
 
 router = APIRouter()
+_PRESENTATION_NAMESPACE = "presentation_sessions"
 _PRESENTATION_SESSIONS: Dict[str, Dict[str, Any]] = {}
 
 
@@ -29,19 +32,20 @@ async def query_subgraph_copilot(
     req: CopilotQueryRequest,
     tenant_user_id: str = "erik",
     tenant_org_id: str = "vectra-advisory",
+    tenant: TenantContext = Depends(resolve_tenant_context),
 ) -> CopilotStructuredResponse:
     """Assemble RAG context strictly via the Zero-Trust MCP Gateway (zero direct model DB access)."""
+    ctx = coerce_tenant_context(tenant, tenant_user_id, tenant_org_id)
     mcp_envelope = await mcp_gateway.build_rag_mcp_envelope(
         node_ids=req.node_ids,
         vertical=req.industry_vertical,
-        tenant_user_id=tenant_user_id,
-        tenant_org_id=tenant_org_id,
+        tenant_user_id=ctx.user_id,
+        tenant_org_id=ctx.org_id,
     )
     selected_nodes = mcp_envelope.payload["nodes"]
     selected_edges = mcp_envelope.payload["edges"]
     citations = [CopilotCitationRef(**c) for c in mcp_envelope.payload["citations"]]
 
-    node_titles = ", ".join(n["title"] for n in selected_nodes)
     pub_count = sum(1 for c in citations if c.provenance_license == "public")
     sub_count = sum(1 for c in citations if c.provenance_license == "subscriber_licensed")
 
@@ -128,9 +132,10 @@ async def create_presentation_session(
     req: CreatePresentationSessionRequest,
     tenant_user_id: str = "erik",
     tenant_org_id: str = "vectra-advisory",
+    tenant: TenantContext = Depends(resolve_tenant_context),
 ) -> Dict[str, Any]:
-    tenant = TenantContext(user_id=tenant_user_id, org_id=tenant_org_id)
-    graph = await build_rls_graph_payload(tenant=tenant, vertical="All Verticals")
+    ctx = coerce_tenant_context(tenant, tenant_user_id, tenant_org_id)
+    graph = await build_rls_graph_payload(tenant=ctx, vertical="All Verticals")
     selected_set = set(req.node_ids)
     nodes = [n for n in graph["nodes"] if n["id"] in selected_set] if selected_set else graph["nodes"]
     node_ids_set = {n["id"] for n in nodes}
@@ -149,6 +154,7 @@ async def create_presentation_session(
         "nodes": nodes,
         "edges": edges,
     }
+    get_state_store().set_item(_PRESENTATION_NAMESPACE, session_id, payload, max_items=128)
     _PRESENTATION_SESSIONS[session_id] = payload
     if len(_PRESENTATION_SESSIONS) > 128:
         oldest = next(iter(_PRESENTATION_SESSIONS))
@@ -161,12 +167,17 @@ async def get_presentation_session(
     session_id: str,
     tenant_user_id: str = "erik",
     tenant_org_id: str = "vectra-advisory",
+    tenant: TenantContext = Depends(resolve_tenant_context),
 ) -> Dict[str, Any]:
     if session_id in _PRESENTATION_SESSIONS:
         return _PRESENTATION_SESSIONS[session_id]
+    persisted = get_state_store().get_item(_PRESENTATION_NAMESPACE, session_id, None)
+    if isinstance(persisted, dict):
+        _PRESENTATION_SESSIONS[session_id] = persisted
+        return persisted
 
-    tenant = TenantContext(user_id=tenant_user_id, org_id=tenant_org_id)
-    graph = await build_rls_graph_payload(tenant=tenant, vertical="All Verticals")
+    ctx = coerce_tenant_context(tenant, tenant_user_id, tenant_org_id)
+    graph = await build_rls_graph_payload(tenant=ctx, vertical="All Verticals")
     return {
         "session_id": session_id,
         "title": "VECTRA Executive Boardroom Briefing",
@@ -187,9 +198,10 @@ async def export_pptx_deck(
     req: ExportPptxRequest,
     tenant_user_id: str = "erik",
     tenant_org_id: str = "vectra-advisory",
+    tenant: TenantContext = Depends(resolve_tenant_context),
 ) -> Response:
-    tenant = TenantContext(user_id=tenant_user_id, org_id=tenant_org_id)
-    graph = await build_rls_graph_payload(tenant=tenant, vertical="All Verticals")
+    ctx = coerce_tenant_context(tenant, tenant_user_id, tenant_org_id)
+    graph = await build_rls_graph_payload(tenant=ctx, vertical="All Verticals")
     selected_set = set(req.node_ids)
     nodes = [n for n in graph["nodes"] if n["id"] in selected_set] if selected_set else graph["nodes"][:5]
     node_ids_set = {n["id"] for n in nodes}
@@ -221,10 +233,11 @@ async def export_executive_brief(
     req: ExportPptxRequest,
     tenant_user_id: str = "erik",
     tenant_org_id: str = "vectra-advisory",
+    tenant: TenantContext = Depends(resolve_tenant_context),
 ) -> Response:
     """Build a comprehensive Markdown Executive Advisory Memorandum (VECTRA_Executive_Brief.md)."""
-    tenant = TenantContext(user_id=tenant_user_id, org_id=tenant_org_id)
-    graph = await build_rls_graph_payload(tenant=tenant, vertical="All Verticals")
+    ctx = coerce_tenant_context(tenant, tenant_user_id, tenant_org_id)
+    graph = await build_rls_graph_payload(tenant=ctx, vertical="All Verticals")
     selected_set = set(req.node_ids)
     nodes = [n for n in graph["nodes"] if n["id"] in selected_set] if selected_set else graph["nodes"][:5]
 
@@ -236,7 +249,7 @@ async def export_executive_brief(
         f"- **Variant Lens**: `{req.variant_lens.upper()}`",
         f"- **Industry Scope**: {req.industry_vertical}",
         f"- **Timestamp**: {now_iso}",
-        f"- **Tenant RLS Scope**: `{tenant_user_id}@{tenant_org_id}` (`rls_active=True`)",
+        f"- **Tenant RLS Scope**: `{ctx.user_id}@{ctx.org_id}` (`rls_active=True`)",
         "",
         "---",
         "",
@@ -248,45 +261,33 @@ async def export_executive_brief(
         lines.extend([f"> **Co-Pilot Subgraph Synthesis**: {req.copilot_synthesis}", ""])
 
     for idx, n in enumerate(nodes, start=1):
-        lines.extend(
-            [
-                f"### {idx}. {n['title']} (Composite Score: `{n['composite_score']}` | Stage: `{n['maturity_stage']}`)",
-                f"- **C-Suite Executive Thesis**: {n['summary_executive']}",
-                f"- **CTO Architectural Synthesis**: {n['summary_technical']}",
-                f"- **Contrarian Skeptic Counterpoint**: {n['summary_contrarian']}",
-            ]
-        )
+        lines.extend([
+            f"### {idx}. {n['title']} (Composite Score: `{n['composite_score']}` | Stage: `{n['maturity_stage']}`)",
+            f"- **C-Suite Executive Thesis**: {n['summary_executive']}",
+            f"- **CTO Architectural Synthesis**: {n['summary_technical']}",
+            f"- **Contrarian Skeptic Counterpoint**: {n['summary_contrarian']}",
+        ])
         if n.get("consultant_note"):
             lines.append(f"- **Erik's Private Field Note**: _{n['consultant_note']}_")
         lines.append("")
 
-    lines.extend(
-        [
-            "---",
-            "",
-            "## Section 2: Variant Diff Matrix (Vendor Claim vs Builder Reality vs Audited Production Proof)",
-            "",
-            "| Canonical Node | Vendor Marketing Claim | Builder Engineering Reality | Audited Production Proof |",
-            "| :--- | :--- | :--- | :--- |",
-        ]
-    )
+    lines.extend([
+        "---", "",
+        "## Section 2: Variant Diff Matrix (Vendor Claim vs Builder Reality vs Audited Production Proof)", "",
+        "| Canonical Node | Vendor Marketing Claim | Builder Engineering Reality | Audited Production Proof |",
+        "| :--- | :--- | :--- | :--- |",
+    ])
     for n in nodes:
         v_claim = str(n.get("claim_vendor", "")).replace("|", "\\|")
         b_claim = str(n.get("claim_builder", "")).replace("|", "\\|")
         p_claim = str(n.get("claim_production", "")).replace("|", "\\|")
         lines.append(f"| **{n['title']}** | {v_claim} | {b_claim} | {p_claim} |")
 
-    lines.extend(
-        [
-            "",
-            "---",
-            "",
-            "## Section 3: Verified Primary Evidence Table",
-            "",
-            "| Node | Provenance | Source | Direct URL | Verbatim Quote |",
-            "| :--- | :--- | :--- | :--- | :--- |",
-        ]
-    )
+    lines.extend([
+        "", "---", "", "## Section 3: Verified Primary Evidence Table", "",
+        "| Node | Provenance | Source | Direct URL | Verbatim Quote |",
+        "| :--- | :--- | :--- | :--- | :--- |",
+    ])
     for n in nodes:
         for s in n.get("sources", []):
             prov_badge = (
@@ -296,26 +297,18 @@ async def export_executive_brief(
             )
             quote_clean = str(s.get("exact_quote", "")).replace("|", "\\|").replace("\n", " ")
             src_name = str(s.get("source_name", "")).replace("|", "\\|")
-            url = s.get("direct_url", "")
-            lines.append(f"| {n['title']} | `{prov_badge}` | {src_name} | {url} | \"{quote_clean}\" |")
+            lines.append(f"| {n['title']} | `{prov_badge}` | {src_name} | {s.get('direct_url', '')} | \"{quote_clean}\" |")
 
-    lines.extend(
-        [
-            "",
-            "---",
-            "",
-            "## Section 4: 90-Day Enterprise Execution Action Plan",
-            "",
-            "1. **Days 1–30 (Governance & Citation Provenance Gates)**: Enforce EU AI Act Annex IV & OCC SR 11-7 citation provenance gates across all executive readouts; block unproxied `stdio` MCP servers in favor of zero-trust OAuth 2.1 / mTLS gateways.",
-            "2. **Days 31–60 (Data-Tier Consolidation & RLS Enforcement)**: Consolidate fragmented vector and graph stores onto PostgreSQL 17 (`pgvector` HNSW + Apache AGE OpenCypher) with strict per-tenant Row-Level Security (`RLS`).",
-            "3. **Days 61–90 (Deterministic Orchestration & Disaggregated Inference)**: Transition multi-agent workflows onto deterministic Temporal state graphs backed by disaggregated prefill/decode `vLLM` clusters with grammar-constrained outputs.",
-            "",
-        ]
-    )
+    lines.extend([
+        "", "---", "", "## Section 4: 90-Day Enterprise Execution Action Plan", "",
+        "1. **Days 1–30 (Governance & Citation Provenance Gates)**: Enforce EU AI Act Annex IV & OCC SR 11-7 citation provenance gates across all executive readouts; block unproxied `stdio` MCP servers in favor of zero-trust OAuth 2.1 / mTLS gateways.",
+        "2. **Days 31–60 (Data-Tier Consolidation & RLS Enforcement)**: Consolidate fragmented vector and graph stores onto PostgreSQL 17 (`pgvector` HNSW + Apache AGE OpenCypher) with strict per-tenant Row-Level Security (`RLS`).",
+        "3. **Days 61–90 (Deterministic Orchestration & Disaggregated Inference)**: Transition multi-agent workflows onto deterministic Temporal state graphs backed by disaggregated prefill/decode `vLLM` clusters with grammar-constrained outputs.",
+        "",
+    ])
 
-    md_content = "\n".join(lines)
     return Response(
-        content=md_content.encode("utf-8"),
+        content="\n".join(lines).encode("utf-8"),
         media_type="text/markdown",
         headers={
             "Content-Disposition": 'attachment; filename="VECTRA_Executive_Brief.md"',

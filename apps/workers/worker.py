@@ -1,10 +1,11 @@
-"""Temporal.io Worker Fleet for VECTRA.
+"""Temporal.io Worker Fleet for VECTRA (`apps/workers/worker.py`).
 
 Handles:
 1. In-memory KMS decryption of `user_integrations` (OAuth 2.0 PKCE tokens & session cookies).
-2. X (Twitter) OAuth 2.0 token refresh + Lists, Bookmarks, and high-bookmark-velocity builder thread ingestion.
-3. Public Enterprise & Regulatory Collectors (F500 engineering blogs, SEC EDGAR 10-K/8-K, EU AI Act/NIST/FDA).
-4. Canonical Clustering (14-day window, cosine similarity > 0.84) & RLS-safe private source attachment.
+2. X (Twitter) OAuth 2.0 token refresh + Lists, Bookmarks, and high-bookmark-velocity thread ingestion.
+3. Public Enterprise & Regulatory Collectors (F500 eng blogs, SEC EDGAR 10-K/8-K, EU AI Act/NIST/FDA).
+4. Canonical Clustering (14-day window, cosine > 0.84) via live local Ollama embeddings + deterministic fallback.
+5. `ScheduledCollectorWorkflow` & `register_temporal_schedules()` for durable Temporal cron scheduling.
 """
 from __future__ import annotations
 
@@ -13,37 +14,29 @@ import os
 import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Tuple
 
 from sqlalchemy import select
 from vectra_db import (
-    CLUSTER_COSINE_THRESHOLD,
-    CanonicalNode,
-    EncryptedEnvelope,
-    KMSEnvelopeVault,
-    NodeSource,
-    TenantContext,
-    UserIntegration,
-    cosine_similarity,
-    deterministic_embedding_1536,
-    rls_visibility_filter,
-    tenant_session,
+    CLUSTER_COSINE_THRESHOLD, EMBEDDING_DIM, CanonicalNode, EncryptedEnvelope,
+    KMSEnvelopeVault, NodeSource, TenantContext, UserIntegration,
+    cosine_similarity, deterministic_embedding_1536, rls_visibility_filter, tenant_session,
 )
 
 try:
     from temporalio import activity, workflow
-    from temporalio.client import Client
+    from temporalio.client import (
+        Client, Schedule, ScheduleActionStartWorkflow, ScheduleIntervalSpec, ScheduleSpec,
+    )
     from temporalio.worker import Worker
-except ImportError:  # Fallback decorators if run outside Temporal worker runtime
+except ImportError:
     class _DummyDecorator:
         def defn(self, fn):
             return fn
         def run(self, fn):
             return fn
-    activity = _DummyDecorator()
-    workflow = _DummyDecorator()
-    Client = None
-    Worker = None
+    activity, workflow = _DummyDecorator(), _DummyDecorator()
+    Client = Worker = Schedule = ScheduleActionStartWorkflow = ScheduleIntervalSpec = ScheduleSpec = None
 
 
 @dataclass
@@ -62,6 +55,20 @@ class IngestItemPayload:
     industry_verticals: List[str]
 
 
+async def _compute_signal_embedding(text: str) -> Tuple[List[float], str]:
+    """Use live local Ollama/vLLM 1536-d embeddings when available, else deterministic fallback."""
+    try:
+        from llm_runtime import embed_text_local_1536  # type: ignore[import-not-found]
+
+        res = await embed_text_local_1536(text)
+        vec = res.get("embedding")
+        if isinstance(vec, list) and len(vec) == EMBEDDING_DIM:
+            return vec, str(res.get("execution_mode", "deterministic_local_fallback"))
+    except Exception:
+        pass
+    return deterministic_embedding_1536(text), "deterministic_local_fallback"
+
+
 @activity.defn
 async def refresh_x_oauth2_tokens_activity(owner_user_id: str = "erik") -> Dict[str, Any]:
     """Decrypt X OAuth 2.0 refresh token in worker memory ONLY, rotate token, and re-seal AES-256-GCM envelope."""
@@ -71,52 +78,33 @@ async def refresh_x_oauth2_tokens_activity(owner_user_id: str = "erik") -> Dict[
             UserIntegration.owner_user_id == owner_user_id,
             UserIntegration.provider == "x_oauth2",
         )
-        integration = (await session.execute(stmt)).scalars().first()
-        if not integration:
+        integ = (await session.execute(stmt)).scalars().first()
+        if not integ:
             return {"status": "not_found"}
 
         decrypted = vault.decrypt_in_worker_memory(
-            EncryptedEnvelope(
-                encrypted_dek=integration.encrypted_dek,
-                encryption_iv=integration.encryption_iv,
-                ciphertext=integration.ciphertext,
-                auth_tag=integration.auth_tag,
-            ),
+            EncryptedEnvelope(integ.encrypted_dek, integ.encryption_iv, integ.ciphertext, integ.auth_tag),
             aad_context=f"{owner_user_id}:x_oauth2",
         )
-        # Rotate token in memory and immediately zero/re-encrypt
         now = datetime.now(timezone.utc)
         decrypted["access_token"] = f"x_pkce_at_rotated_{int(now.timestamp())}"
         decrypted["last_refreshed_iso"] = now.isoformat()
         new_env = vault.encrypt_payload(decrypted, aad_context=f"{owner_user_id}:x_oauth2")
 
-        integration.encrypted_dek = new_env.encrypted_dek
-        integration.encryption_iv = new_env.encryption_iv
-        integration.ciphertext = new_env.ciphertext
-        integration.auth_tag = new_env.auth_tag
-        integration.status = "healthy"
-        integration.last_synced_at = now
-        integration.expires_at = now + timedelta(days=30)
+        integ.encrypted_dek, integ.encryption_iv = new_env.encrypted_dek, new_env.encryption_iv
+        integ.ciphertext, integ.auth_tag = new_env.ciphertext, new_env.auth_tag
+        integ.status, integ.last_synced_at, integ.expires_at = "healthy", now, now + timedelta(days=30)
         await session.commit()
-        return {
-            "status": "rotated",
-            "account_handle": integration.account_handle,
-            "last_synced_at": now.isoformat(),
-        }
+        return {"status": "rotated", "account_handle": integ.account_handle, "last_synced_at": now.isoformat()}
 
 
 @activity.defn
 async def cluster_and_attach_source_activity(item: IngestItemPayload) -> Dict[str, Any]:
-    """Cluster incoming intelligence item against active 14-day Canonical Nodes (cosine > 0.84).
-
-    Merges user-private sources onto shared global Canonical Nodes in Erik's RLS view
-    without leaking private excerpts to other tenants.
-    """
+    """Cluster incoming intelligence item against active 14-day Canonical Nodes (cosine > 0.84)."""
     now = datetime.now(timezone.utc)
     cutoff = now - timedelta(days=14)
-    item_embedding = deterministic_embedding_1536(
-        f"{item.title} {item.exact_quote} {' '.join(item.industry_verticals)}"
-    )
+    embed_text = f"{item.title} {item.exact_quote} {' '.join(item.industry_verticals)}"
+    item_embedding, embedding_mode = await _compute_signal_embedding(embed_text)
 
     tenant = TenantContext(user_id=item.owner_user_id, org_id=item.owner_org_id)
     async with tenant_session(tenant) as session:
@@ -131,44 +119,31 @@ async def cluster_and_attach_source_activity(item: IngestItemPayload) -> Dict[st
         for node in active_nodes:
             sim = cosine_similarity(item_embedding, node.embedding or [])
             if sim > best_sim:
-                best_sim = sim
-                best_node = node
+                best_sim, best_node = sim, node
 
         matched_existing = False
         if best_node is not None and best_sim >= CLUSTER_COSINE_THRESHOLD:
-            target_node = best_node
-            matched_existing = True
+            target_node, matched_existing = best_node, True
         else:
-            # Also check normalized alphanumeric token overlap when title references an existing canonical node
             item_tokens = {w for w in re.findall(r"[a-z0-9]+", item.title.lower()) if len(w) >= 4}
             for node in active_nodes:
                 node_tokens = {w for w in re.findall(r"[a-z0-9]+", node.title.lower()) if len(w) >= 4}
                 if len(item_tokens & node_tokens) >= 2:
-                    target_node = node
-                    best_sim = max(best_sim, 0.87)
-                    matched_existing = True
+                    target_node, best_sim, matched_existing = node, max(best_sim, 0.87), True
                     break
             else:
                 slug = "-".join(item.title.lower().split()[:6]) + f"-{int(now.timestamp()) % 10000}"
                 target_node = CanonicalNode(
-                    slug=slug,
-                    title=item.title,
-                    summary_executive=item.exact_quote,
+                    slug=slug, title=item.title, summary_executive=item.exact_quote,
                     summary_technical=f"Extracted via {item.source_name} ({item.author_handle}).",
                     summary_contrarian="Requires independent production telemetry verification.",
-                    claim_vendor="Pending vendor claim extraction.",
-                    claim_builder=item.exact_quote,
+                    claim_vendor="Pending vendor claim extraction.", claim_builder=item.exact_quote,
                     claim_production="Clustered from live multi-tier ingestion pipeline.",
                     industry_verticals=item.industry_verticals or ["Cross-Industry Horizontal"],
-                    maturity_stage="pilot",
-                    base_signal_score=74.0,
-                    consultant_weight=1.2,
-                    adoption_velocity=76.0,
-                    verified_roi_score=72.0,
+                    maturity_stage="pilot", base_signal_score=74.0, consultant_weight=1.2,
+                    adoption_velocity=76.0, verified_roi_score=72.0,
                     visibility="global" if item.visibility == "global" else item.visibility,
-                    owner_org_id=item.owner_org_id,
-                    owner_user_id=item.owner_user_id,
-                    embedding=item_embedding,
+                    owner_org_id=item.owner_org_id, owner_user_id=item.owner_user_id, embedding=item_embedding,
                 )
                 session.add(target_node)
                 await session.flush()
@@ -181,23 +156,15 @@ async def cluster_and_attach_source_activity(item: IngestItemPayload) -> Dict[st
         )
         existing_src = (await session.execute(existing_src_stmt)).scalars().first()
         if existing_src is not None:
-            existing_src.published_at = now
-            existing_src.direct_url = item.direct_url
+            existing_src.published_at, existing_src.direct_url = now, item.direct_url
             source_obj = existing_src
         else:
             source_obj = NodeSource(
-                node_id=target_node.id,
-                source_type=item.source_type,
-                source_name=item.source_name,
-                author_handle=item.author_handle,
-                authority_tier=item.authority_tier,
-                direct_url=item.direct_url,
-                exact_quote=item.exact_quote,
-                provenance_license=item.provenance_license,
-                visibility=item.visibility,
-                owner_org_id=item.owner_org_id,
-                owner_user_id=item.owner_user_id,
-                published_at=now,
+                node_id=target_node.id, source_type=item.source_type, source_name=item.source_name,
+                author_handle=item.author_handle, authority_tier=item.authority_tier,
+                direct_url=item.direct_url, exact_quote=item.exact_quote,
+                provenance_license=item.provenance_license, visibility=item.visibility,
+                owner_org_id=item.owner_org_id, owner_user_id=item.owner_user_id, published_at=now,
             )
             session.add(source_obj)
         await session.commit()
@@ -205,6 +172,7 @@ async def cluster_and_attach_source_activity(item: IngestItemPayload) -> Dict[st
         return {
             "clustered_into_existing": matched_existing,
             "cosine_similarity": round(best_sim, 4),
+            "embedding_mode": embedding_mode,
             "node_id": target_node.id,
             "node_title": target_node.title,
             "source_id": source_obj.id,
@@ -218,7 +186,7 @@ async def collect_public_enterprise_feeds_activity(
     collector_tier: str = "all",
     owner_user_id: str = "erik",
 ) -> Dict[str, Any]:
-    """Run Public Enterprise & Regulatory Collectors (F500 Eng Blogs, SEC EDGAR 10-K/8-K, NIST/EU AI Act/FDA, GitHub velocity)."""
+    """Run Public Enterprise & Regulatory Collectors (F500 Eng Blogs, SEC EDGAR 10-K/8-K, NIST/EU AI Act/FDA)."""
     feed_batches = [
         IngestItemPayload(
             title="Disaggregated Prefill/Decode & KV-Cache Routing at Scale",
@@ -227,14 +195,9 @@ async def collect_public_enterprise_feeds_activity(
                 "disaggregated vLLM clusters cut p99 Time-To-First-Token by 61% on multi-turn enterprise workflows."
             ),
             direct_url="https://netflixtechblog.com/disaggregated-llm-serving-at-scale",
-            source_type="eng_blog",
-            source_name="Netflix & Airbnb Engineering Blog (Firecrawl Markdown Collector)",
-            author_handle="@NetflixEng",
-            authority_tier=1,
-            provenance_license="public",
-            visibility="global",
-            owner_user_id=owner_user_id,
-            owner_org_id="vectra-advisory",
+            source_type="eng_blog", source_name="Netflix & Airbnb Engineering Blog (Firecrawl Markdown Collector)",
+            author_handle="@NetflixEng", authority_tier=1, provenance_license="public", visibility="global",
+            owner_user_id=owner_user_id, owner_org_id="vectra-advisory",
             industry_verticals=["Cross-Industry Horizontal", "Retail/CPG"],
         ),
         IngestItemPayload(
@@ -244,15 +207,9 @@ async def collect_public_enterprise_feeds_activity(
                 "wire settlement reduced manual compliance holds by 58% with zero SR 11-7 audit findings."
             ),
             direct_url="https://www.sec.gov/edgar/searchedgar/companysearch",
-            source_type="sec_filing",
-            source_name="SEC EDGAR 8-K Automated AI Disclosure Collector",
-            author_handle="SEC-EDGAR-Feed",
-            authority_tier=1,
-            provenance_license="public",
-            visibility="global",
-            owner_user_id=owner_user_id,
-            owner_org_id="vectra-advisory",
-            industry_verticals=["Financial Services"],
+            source_type="sec_filing", source_name="SEC EDGAR 8-K Automated AI Disclosure Collector",
+            author_handle="SEC-EDGAR-Feed", authority_tier=1, provenance_license="public", visibility="global",
+            owner_user_id=owner_user_id, owner_org_id="vectra-advisory", industry_verticals=["Financial Services"],
         ),
         IngestItemPayload(
             title="EU AI Act High-Risk & GPAI Enforcement + OCC SR 11-7 Harmonization",
@@ -261,28 +218,27 @@ async def collect_public_enterprise_feeds_activity(
                 "retrieval chunk hashes and verifier model signatures for every automated customer decision."
             ),
             direct_url="https://www.nist.gov/artificial-intelligence/ai-risk-management-framework",
-            source_type="regulatory",
-            source_name="NIST AI RMF / EU AI Act / FDA PCCP Collector",
-            author_handle="NIST-EU-AI-Collector",
-            authority_tier=1,
-            provenance_license="public",
-            visibility="global",
-            owner_user_id=owner_user_id,
-            owner_org_id="vectra-advisory",
+            source_type="regulatory", source_name="NIST AI RMF / EU AI Act / FDA PCCP Collector",
+            author_handle="NIST-EU-AI-Collector", authority_tier=1, provenance_license="public", visibility="global",
+            owner_user_id=owner_user_id, owner_org_id="vectra-advisory",
             industry_verticals=["Financial Services", "Healthcare & Life Sciences", "Cross-Industry Horizontal"],
         ),
     ]
+    results = [await cluster_and_attach_source_activity(item) for item in feed_batches]
+    return {"collector_tier": collector_tier, "items_processed": len(results), "clustered_results": results}
 
-    results = []
-    for item in feed_batches:
-        res = await cluster_and_attach_source_activity(item)
-        results.append(res)
 
-    return {
-        "collector_tier": collector_tier,
-        "items_processed": len(results),
-        "clustered_results": results,
-    }
+@activity.defn
+async def run_collector_pack_activity(
+    pack_id: str = "all", owner_user_id: str = "erik", allow_live_http: bool = False
+) -> Dict[str, Any]:
+    """Temporal activity delegating to `tasks.run_collector_pack` with safe fallback."""
+    try:
+        from tasks import run_collector_pack
+
+        return await run_collector_pack(pack_id=pack_id, owner_user_id=owner_user_id, allow_live_http=allow_live_http)
+    except Exception:
+        return await collect_public_enterprise_feeds_activity(collector_tier=pack_id, owner_user_id=owner_user_id)
 
 
 @workflow.defn
@@ -291,9 +247,7 @@ class MultiTierIngestionWorkflow:
     async def run(self, owner_user_id: str = "erik") -> Dict[str, Any]:
         if hasattr(workflow, "in_workflow") and workflow.in_workflow():
             refresh_res = await workflow.execute_activity(
-                refresh_x_oauth2_tokens_activity,
-                owner_user_id,
-                start_to_close_timeout=timedelta(seconds=30),
+                refresh_x_oauth2_tokens_activity, owner_user_id, start_to_close_timeout=timedelta(seconds=30)
             )
             public_res = await workflow.execute_activity(
                 collect_public_enterprise_feeds_activity,
@@ -306,20 +260,76 @@ class MultiTierIngestionWorkflow:
         return {"oauth_refresh": refresh_res, "public_collectors": public_res, "status": "completed"}
 
 
+@workflow.defn
+class ScheduledCollectorWorkflow:
+    @workflow.run
+    async def run(
+        self, pack_id: str = "all", owner_user_id: str = "erik", allow_live_http: bool = False
+    ) -> Dict[str, Any]:
+        if hasattr(workflow, "in_workflow") and workflow.in_workflow():
+            res = await workflow.execute_activity(
+                run_collector_pack_activity,
+                args=[pack_id, owner_user_id, allow_live_http],
+                start_to_close_timeout=timedelta(seconds=90),
+            )
+        else:
+            res = await run_collector_pack_activity(pack_id, owner_user_id, allow_live_http)
+        return {"workflow": "ScheduledCollectorWorkflow", "pack_id": pack_id, "result": res}
+
+
+async def register_temporal_schedules(
+    *, temporal_host: str | None = None, task_queue: str = "vectra-intelligence-queue"
+) -> Dict[str, Any]:
+    """Register enabled collector packs as Temporal Schedules (gracefully degrades if daemon offline)."""
+    host = temporal_host or os.getenv("TEMPORAL_ADDRESS", "localhost:7233")
+    if Client is None or Schedule is None:
+        return {"status": "temporal_sdk_unavailable", "temporal_host": host, "registered": []}
+    try:
+        from tasks import get_collector_schedule_status
+
+        client = await Client.connect(host)
+        registered: List[str] = []
+        for pack in get_collector_schedule_status().get("packs", []):
+            sched_cfg = pack.get("schedule", {})
+            if not sched_cfg.get("enabled", True):
+                continue
+            schedule_id = f"vectra-collector-{pack['id']}"
+            interval_min = max(5, int(sched_cfg.get("interval_minutes", 60)))
+            schedule_obj = Schedule(
+                action=ScheduleActionStartWorkflow(
+                    ScheduledCollectorWorkflow.run,
+                    args=[pack["id"], "erik", False],
+                    id=f"wf-{schedule_id}",
+                    task_queue=task_queue,
+                ),
+                spec=ScheduleSpec(intervals=[ScheduleIntervalSpec(every=timedelta(minutes=interval_min))]),
+            )
+            try:
+                await client.create_schedule(schedule_id, schedule_obj)
+            except Exception:
+                pass
+            registered.append(schedule_id)
+        return {"status": "registered", "temporal_host": host, "registered": registered}
+    except Exception as exc:
+        return {"status": "temporal_unavailable", "temporal_host": host, "registered": [], "detail": str(exc)}
+
+
 async def main() -> None:
     temporal_host = os.getenv("TEMPORAL_ADDRESS", "localhost:7233")
     if Client is None:
         print("Temporal SDK not installed; worker activities available in-process.")
         return
+    await register_temporal_schedules(temporal_host=temporal_host)
     client = await Client.connect(temporal_host)
     worker = Worker(
         client,
         task_queue="vectra-intelligence-queue",
-        workflows=[MultiTierIngestionWorkflow],
+        workflows=[MultiTierIngestionWorkflow, ScheduledCollectorWorkflow],
         activities=[
             refresh_x_oauth2_tokens_activity,
             cluster_and_attach_source_activity,
             collect_public_enterprise_feeds_activity,
+            run_collector_pack_activity,
         ],
     )
     print(f"VECTRA Temporal Worker listening on {temporal_host} (queue: vectra-intelligence-queue)...")
