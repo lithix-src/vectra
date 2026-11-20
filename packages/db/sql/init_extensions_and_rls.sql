@@ -16,7 +16,7 @@ SET search_path = public, ag_catalog;
 
 -- 1. user_integrations (Multi-Tenant Credential Vault with AES-256-GCM Envelope Encryption)
 CREATE TABLE IF NOT EXISTS user_integrations (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id VARCHAR(64) PRIMARY KEY DEFAULT uuid_generate_v4()::text,
     owner_user_id VARCHAR(128) NOT NULL,
     owner_org_id VARCHAR(128) NOT NULL,
     provider VARCHAR(64) NOT NULL CHECK (provider IN ('x_oauth2', 'inbound_email', 'substack_session', 'github')),
@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS user_integrations (
 
 -- 2. canonical_nodes (14-Day Clustered Enterprise Intelligence Events)
 CREATE TABLE IF NOT EXISTS canonical_nodes (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id VARCHAR(64) PRIMARY KEY DEFAULT uuid_generate_v4()::text,
     slug VARCHAR(160) UNIQUE NOT NULL,
     title VARCHAR(500) NOT NULL,
     summary_executive TEXT NOT NULL,
@@ -63,8 +63,8 @@ CREATE INDEX IF NOT EXISTS idx_canonical_nodes_embedding_hnsw
 
 -- 3. node_sources (Primary Evidence Links Attached 1-to-Many to Canonical Nodes)
 CREATE TABLE IF NOT EXISTS node_sources (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    node_id UUID NOT NULL REFERENCES canonical_nodes(id) ON DELETE CASCADE,
+    id VARCHAR(64) PRIMARY KEY DEFAULT uuid_generate_v4()::text,
+    node_id VARCHAR(64) NOT NULL REFERENCES canonical_nodes(id) ON DELETE CASCADE,
     source_type VARCHAR(64) NOT NULL,
     source_name VARCHAR(255) NOT NULL,
     author_handle VARCHAR(255) NOT NULL,
@@ -80,9 +80,9 @@ CREATE TABLE IF NOT EXISTS node_sources (
 
 -- 4. associative_edges (Directed / Weighted Relationships in Knowledge Graph)
 CREATE TABLE IF NOT EXISTS associative_edges (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    source_node_id UUID NOT NULL REFERENCES canonical_nodes(id) ON DELETE CASCADE,
-    target_node_id UUID NOT NULL REFERENCES canonical_nodes(id) ON DELETE CASCADE,
+    id VARCHAR(64) PRIMARY KEY DEFAULT uuid_generate_v4()::text,
+    source_node_id VARCHAR(64) NOT NULL REFERENCES canonical_nodes(id) ON DELETE CASCADE,
+    target_node_id VARCHAR(64) NOT NULL REFERENCES canonical_nodes(id) ON DELETE CASCADE,
     relation_type VARCHAR(64) NOT NULL CHECK (relation_type IN ('ENABLES', 'CONFLICTS_WITH', 'REGULATES', 'CASE_STUDY_OF', 'REPLACES')),
     weight DOUBLE PRECISION NOT NULL DEFAULT 1.0,
     is_user_created BOOLEAN NOT NULL DEFAULT FALSE,
@@ -96,8 +96,8 @@ CREATE TABLE IF NOT EXISTS associative_edges (
 
 -- 5. consultant_notes (Per-Node Obsidian Markdown Field Notes with [[Wikilinks]])
 CREATE TABLE IF NOT EXISTS consultant_notes (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    node_id UUID NOT NULL REFERENCES canonical_nodes(id) ON DELETE CASCADE,
+    id VARCHAR(64) PRIMARY KEY DEFAULT uuid_generate_v4()::text,
+    node_id VARCHAR(64) NOT NULL REFERENCES canonical_nodes(id) ON DELETE CASCADE,
     owner_user_id VARCHAR(128) NOT NULL,
     owner_org_id VARCHAR(128) NOT NULL,
     visibility VARCHAR(32) NOT NULL DEFAULT 'user_private' CHECK (visibility IN ('global', 'org_private', 'user_private')),

@@ -1,0 +1,23 @@
+# =============================================================================
+# VECTRA PostgreSQL 17 Image — Apache AGE 1.5.0 + pgvector
+# Ensures both `CREATE EXTENSION "age"` and `CREATE EXTENSION "vector"` succeed
+# =============================================================================
+FROM apache/age:release_PG17_1.5.0
+
+USER root
+
+# Install pgvector for PostgreSQL 17 via PGDG apt package with clean source fallback
+RUN set -eux; \
+    apt-get update; \
+    if apt-cache show postgresql-17-pgvector >/dev/null 2>&1; then \
+        apt-get install -y --no-install-recommends postgresql-17-pgvector; \
+    else \
+        apt-get install -y --no-install-recommends \
+            build-essential ca-certificates git postgresql-server-dev-17; \
+        git clone --branch v0.8.0 --depth 1 https://github.com/pgvector/pgvector.git /tmp/pgvector; \
+        make -C /tmp/pgvector OPTFLAGS=""; \
+        make -C /tmp/pgvector install; \
+        rm -rf /tmp/pgvector; \
+        apt-get purge -y --auto-remove build-essential git postgresql-server-dev-17; \
+    fi; \
+    rm -rf /var/lib/apt/lists/*

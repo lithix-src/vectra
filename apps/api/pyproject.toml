@@ -16,9 +16,36 @@ dependencies = [
     "vectra-db",
 ]
 
+[project.optional-dependencies]
+redis = [
+    "redis>=5.0.0",
+]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+]
+
 [tool.uv.sources]
 vectra-db = { path = "../../packages/db", editable = true }
 
-[tool.setuptools]
-py-modules = ["main", "pptx_generator", "llm_runtime", "mcp_gateway"]
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
 
+[tool.setuptools]
+py-modules = [
+    "auth",
+    "graph_service",
+    "llm_policy",
+    "llm_runtime",
+    "main",
+    "mcp_catalog",
+    "mcp_gateway",
+    "mcp_jsonrpc",
+    "mcp_tools",
+    "pptx_generator",
+    "routes_copilot_deliverables",
+    "routes_ingest_auth",
+    "schemas",
+    "state_store",
+]

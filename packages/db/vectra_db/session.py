@@ -32,12 +32,12 @@ _session_factory: async_sessionmaker[AsyncSession] | None = None
 def get_engine() -> AsyncEngine:
     global _engine
     if _engine is None:
-        DEFAULT_SQLITE_PATH.parent.mkdir(parents=True, exist_ok=True)
-        _engine = create_async_engine(
-            DATABASE_URL,
-            echo=False,
-            future=True,
-        )
+        engine_kwargs: dict[str, Any] = {"echo": False, "future": True}
+        if DATABASE_URL.startswith("sqlite"):
+            DEFAULT_SQLITE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        elif DATABASE_URL.startswith("postgresql"):
+            engine_kwargs["pool_pre_ping"] = True
+        _engine = create_async_engine(DATABASE_URL, **engine_kwargs)
     return _engine
 
 

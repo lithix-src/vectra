@@ -6,7 +6,14 @@ requires-python = ">=3.11"
 dependencies = [
     "temporalio>=1.7.1",
     "pydantic>=2.9.0",
+    "httpx>=0.27.2",
     "vectra-db",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
 ]
 
 [tool.uv.sources]
@@ -17,4 +24,4 @@ requires = ["setuptools>=68.0"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-py-modules = ["worker"]
+py-modules = ["worker", "tasks"]

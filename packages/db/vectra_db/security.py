@@ -1,7 +1,8 @@
 """Per-Tenant HKDF-SHA256 Key Derivation & AES-256-GCM KMS Envelope Vault.
 
-Provides HKDF-SHA256 derived tenant key encryption keys (KEKs) with 96-bit (12-byte)
-GCM nonces and re-exports `KMSEnvelopeVault` and `EncryptedEnvelope`.
+Provides HKDF-SHA256 derived tenant key encryption keys (KEKs) consumed by
+`KMSEnvelopeVault` when `tenant_id` is supplied, and re-exports `KMSEnvelopeVault`
+and `EncryptedEnvelope`.
 """
 from __future__ import annotations
 

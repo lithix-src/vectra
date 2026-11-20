@@ -1,6 +1,9 @@
 services:
   postgres:
-    image: apache/age:release_PG17_1.5.0
+    build:
+      context: .
+      dockerfile: packages/db/Dockerfile.postgres
+    image: vectra-postgres-pg17-age-vector:local
     container_name: vectra-postgres
     restart: unless-stopped
     environment:

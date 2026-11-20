@@ -1,6 +1,7 @@
 """SQLAlchemy 2.0 Async ORM models for VECTRA multi-tenant intelligence database."""
 from __future__ import annotations
 
+import json
 import uuid
 from datetime import datetime, timezone
 from typing import Any, List
@@ -15,9 +16,48 @@ from sqlalchemy import (
     LargeBinary,
     String,
     Text,
+    TypeDecorator,
     UniqueConstraint,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+try:
+    from pgvector.sqlalchemy import Vector as _PgVectorType
+except ImportError:
+    _PgVectorType = None
+
+
+class EmbeddingVector(TypeDecorator):
+    """Dialect-aware 1536-d embedding column: pgvector VECTOR(1536) on PostgreSQL, JSON on SQLite."""
+
+    impl = JSON
+    cache_ok = True
+
+    def __init__(self, dim: int = 1536) -> None:
+        super().__init__()
+        self.dim = dim
+
+    def load_dialect_impl(self, dialect: Any) -> Any:
+        if dialect.name == "postgresql" and _PgVectorType is not None:
+            return dialect.type_descriptor(_PgVectorType(self.dim))
+        return dialect.type_descriptor(JSON())
+
+    def process_bind_param(self, value: List[float] | None, dialect: Any) -> List[float] | None:
+        if value is None:
+            return None
+        return [float(x) for x in value]
+
+    def process_result_value(self, value: Any, dialect: Any) -> List[float]:
+        if value is None:
+            return []
+        if isinstance(value, str):
+            parsed = json.loads(value)
+            return [float(x) for x in parsed]
+        if isinstance(value, list):
+            return [float(x) for x in value]
+        if hasattr(value, "tolist"):
+            return [float(x) for x in value.tolist()]
+        return [float(x) for x in value]
 
 
 def utcnow() -> datetime:
@@ -35,7 +75,7 @@ class Base(DeclarativeBase):
 class UserIntegration(Base):
     __tablename__ = "user_integrations"
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_uuid)
     owner_user_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
     owner_org_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
     provider: Mapped[str] = mapped_column(String(64), nullable=False)  # x_oauth2 | inbound_email | substack_session | github
@@ -55,7 +95,7 @@ class UserIntegration(Base):
 class CanonicalNode(Base):
     __tablename__ = "canonical_nodes"
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_uuid)
     slug: Mapped[str] = mapped_column(String(160), unique=True, nullable=False, index=True)
     title: Mapped[str] = mapped_column(String(500), nullable=False)
     summary_executive: Mapped[str] = mapped_column(Text, nullable=False)
@@ -73,7 +113,7 @@ class CanonicalNode(Base):
     visibility: Mapped[str] = mapped_column(String(32), nullable=False, default="global")  # global | org_private | user_private
     owner_org_id: Mapped[str] = mapped_column(String(128), nullable=False, default="global")
     owner_user_id: Mapped[str] = mapped_column(String(128), nullable=False, default="system")
-    embedding: Mapped[List[float]] = mapped_column(JSON, nullable=False, default=list)  # 1536-d vector stored as float array
+    embedding: Mapped[List[float]] = mapped_column(EmbeddingVector(1536), nullable=False, default=list)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
@@ -88,8 +128,8 @@ class CanonicalNode(Base):
 class NodeSource(Base):
     __tablename__ = "node_sources"
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    node_id: Mapped[str] = mapped_column(String(36), ForeignKey("canonical_nodes.id", ondelete="CASCADE"), nullable=False, index=True)
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_uuid)
+    node_id: Mapped[str] = mapped_column(String(64), ForeignKey("canonical_nodes.id", ondelete="CASCADE"), nullable=False, index=True)
     source_type: Mapped[str] = mapped_column(String(64), nullable=False)  # x_thread | newsletter | sec_filing | eng_blog | regulatory | github
     source_name: Mapped[str] = mapped_column(String(255), nullable=False)
     author_handle: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -111,9 +151,9 @@ class AssociativeEdge(Base):
         UniqueConstraint("source_node_id", "target_node_id", "relation_type", "owner_user_id", name="uq_edge_rel_owner"),
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    source_node_id: Mapped[str] = mapped_column(String(36), ForeignKey("canonical_nodes.id", ondelete="CASCADE"), nullable=False, index=True)
-    target_node_id: Mapped[str] = mapped_column(String(36), ForeignKey("canonical_nodes.id", ondelete="CASCADE"), nullable=False, index=True)
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_uuid)
+    source_node_id: Mapped[str] = mapped_column(String(64), ForeignKey("canonical_nodes.id", ondelete="CASCADE"), nullable=False, index=True)
+    target_node_id: Mapped[str] = mapped_column(String(64), ForeignKey("canonical_nodes.id", ondelete="CASCADE"), nullable=False, index=True)
     relation_type: Mapped[str] = mapped_column(String(64), nullable=False)  # ENABLES | CONFLICTS_WITH | REGULATES | CASE_STUDY_OF | REPLACES
     weight: Mapped[float] = mapped_column(Float, nullable=False, default=1.0)
     is_user_created: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
@@ -130,8 +170,8 @@ class ConsultantNote(Base):
         UniqueConstraint("node_id", "owner_user_id", name="uq_note_node_owner"),
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    node_id: Mapped[str] = mapped_column(String(36), ForeignKey("canonical_nodes.id", ondelete="CASCADE"), nullable=False, index=True)
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_uuid)
+    node_id: Mapped[str] = mapped_column(String(64), ForeignKey("canonical_nodes.id", ondelete="CASCADE"), nullable=False, index=True)
     owner_user_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
     owner_org_id: Mapped[str] = mapped_column(String(128), nullable=False)
     visibility: Mapped[str] = mapped_column(String(32), nullable=False, default="user_private")
