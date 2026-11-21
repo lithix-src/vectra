@@ -82,24 +82,26 @@ vectra/
 │   │   ├── mcp_jsonrpc.py          # JSON-RPC 2.0 protocol dispatcher
 │   │   ├── mcp_gateway.py          # MCPZeroTrustGateway broker & persistent audit log
 │   │   ├── mcp_tools.py            # 9 RLS-scoped internal MCP tool handlers
-│   │   ├── routes_ingest_auth.py   # KMS vault, X PKCE, webhooks & collector scheduler routes
+│   │   ├── routes_ingest_auth.py   # KMS vault, X PKCE (live|sim), webhooks & collector schedules
+│   │   ├── routes_search.py        # Hybrid semantic /api/knowledge/search & /api/knowledge/timeline
 │   │   ├── routes_copilot_deliverables.py # Subgraph Co-Pilot, Boardroom & .pptx/.md exports
 │   │   └── pptx_generator.py       # 5-slide widescreen python-pptx deck builder
 │   ├── web/src/                    # Modular Next.js 15 + React 19 UI (all files <= 350 LOC)
 │   │   ├── app/                    # page.tsx workspace & present/[sessionId]/page.tsx
-│   │   ├── components/             # Header, LeftRail, CenterPane, RightRail, Graph, Matrix, Editor
-│   │   ├── components/modals/      # IngestSignal, CypherMath, Runtime/MCP, Collector/CmdK modals
+│   │   ├── components/             # Header, AgenticWorkflowBar, LeftRail, CenterPane, RightRail, Graph, Matrix
+│   │   ├── components/modals/      # AuthSession, IngestSignal, CypherMath, Runtime/MCP, Collector/CmdK modals
 │   │   ├── hooks/                  # useVectraWorkspace, useVectraDeliverables, useVectraRuntimeActions
-│   │   ├── lib/                    # apiClient.ts, contextMatcher.ts, copilotFormatting.ts, vectraDefaults.ts
+│   │   ├── lib/                    # apiClient, knowledgeSort, contextMatcher, copilotFormatting, vectraDefaults
 │   │   └── types/vectra.ts         # Shared TypeScript interfaces
-│   └── workers/                    # worker.py & tasks.py (Temporal schedules, live embeddings, RSS/SEC)
+│   └── workers/                    # worker.py & tasks.py (Temporal schedules, pgvector/local embed, RSS/SEC)
 ├── packages/db/                    # SQLAlchemy 2.0 Async, PG17 (pgvector+AGE) Dockerfile, RLS, HKDF KMS
 │   ├── Dockerfile.postgres         # Combined Postgres 17 + Apache AGE + pgvector image
 │   ├── sql/init_extensions_and_rls.sql
-│   ├── vectra_db/                  # models (EmbeddingVector), session, vault (HKDF), security, scoring, seed_*.py
+│   ├── vectra_db/                  # models, pg_queries (pgvector/AGE), session, vault (HKDF), scoring, seed_*.py
 │   └── verify_vectra_stack.py      # 14-stage E2E verification suite
 ├── scripts/                        # vectra_cli.py, vectra_runtime.py & review_gates.py (6-Gate review)
-└── tests/                          # pytest HTTP/ASGI security, HKDF vault & worker suites
+├── e2e/                            # Playwright responsive browser E2E suite (playwright.config.ts, workspace.spec.ts)
+└── tests/                          # Hermetic pytest HTTP/security, search/connector, live-infra & worker suites
 ```
 
 ---

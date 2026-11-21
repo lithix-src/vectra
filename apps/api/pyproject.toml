@@ -45,6 +45,7 @@ py-modules = [
     "pptx_generator",
     "routes_copilot_deliverables",
     "routes_ingest_auth",
+    "routes_search",
     "schemas",
     "state_store",
 ]
