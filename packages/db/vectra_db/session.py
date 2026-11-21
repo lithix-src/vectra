@@ -29,15 +29,27 @@ _engine: AsyncEngine | None = None
 _session_factory: async_sessionmaker[AsyncSession] | None = None
 
 
+def _active_database_url() -> str:
+    return os.getenv("VECTRA_DATABASE_URL", DATABASE_URL)
+
+
+def reset_engine() -> None:
+    """Reset cached SQLAlchemy engine/session factory (useful for isolated tests)."""
+    global _engine, _session_factory
+    _engine = None
+    _session_factory = None
+
+
 def get_engine() -> AsyncEngine:
     global _engine
     if _engine is None:
+        url = _active_database_url()
         engine_kwargs: dict[str, Any] = {"echo": False, "future": True}
-        if DATABASE_URL.startswith("sqlite"):
+        if url.startswith("sqlite"):
             DEFAULT_SQLITE_PATH.parent.mkdir(parents=True, exist_ok=True)
-        elif DATABASE_URL.startswith("postgresql"):
+        elif url.startswith("postgresql"):
             engine_kwargs["pool_pre_ping"] = True
-        _engine = create_async_engine(DATABASE_URL, **engine_kwargs)
+        _engine = create_async_engine(url, **engine_kwargs)
     return _engine
 
 
@@ -64,7 +76,7 @@ async def tenant_session(tenant: TenantContext | None = None) -> AsyncIterator[A
     ctx = tenant or TenantContext()
     factory = get_session_factory()
     async with factory() as session:
-        if DATABASE_URL.startswith("postgresql"):
+        if _active_database_url().startswith("postgresql"):
             await session.execute(
                 text("SELECT set_config('app.current_user_id', :uid, true)"),
                 {"uid": ctx.user_id},

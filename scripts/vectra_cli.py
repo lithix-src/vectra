@@ -157,16 +157,31 @@ def cmd_test(extra_args: list[str] | None = None) -> int:
         )
         return 1
     pytest_args = list(extra_args) if extra_args is not None else sys.argv[2:]
-    return _run([py, "-m", "pytest", str(tests_dir), *pytest_args], cwd=ROOT_DIR)
+    rc = _run([py, "-m", "pytest", str(tests_dir), *pytest_args], cwd=ROOT_DIR)
+    if rc != 0:
+        return rc
+
+    web_tests_dir = ROOT_DIR / "apps" / "web" / "tests"
+    node_bin = shutil.which("node")
+    if node_bin and web_tests_dir.exists() and any(web_tests_dir.glob("*.test.ts")):
+        web_test_files = sorted(str(p) for p in web_tests_dir.glob("*.test.ts"))
+        rc = _run([node_bin, "--test", *web_test_files], cwd=ROOT_DIR / "apps" / "web")
+    return rc
 
 
 def cmd_review() -> int:
-    """Execute full 6-Gate Team Code Review, Modularity & Security Audit."""
+    """Execute full 6-Gate Team Code Review, Modularity, Security & Automated Test Audit."""
     _install_local_pre_commit_hook()
     rc = _ensure_venv()
     if rc != 0:
         return rc
-    return run_review_gates(root_dir=ROOT_DIR, py_bin=_venv_python(), run_cmd=_run, run_verify=cmd_verify)
+    return run_review_gates(
+        root_dir=ROOT_DIR,
+        py_bin=_venv_python(),
+        run_cmd=_run,
+        run_verify=cmd_verify,
+        run_tests=lambda: cmd_test([]),
+    )
 
 
 def cmd_instantiate() -> int:

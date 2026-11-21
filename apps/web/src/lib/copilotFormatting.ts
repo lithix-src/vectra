@@ -1,4 +1,4 @@
-import { VariantLens } from "@/types/vectra";
+import type { VariantLens } from "@/types/vectra";
 
 export const PROMPT_TEMPLATES = [
   {

@@ -134,6 +134,7 @@ def run_review_gates(
     py_bin: str,
     run_cmd: Callable[[List[str], Path], int],
     run_verify: Callable[[], int],
+    run_tests: Callable[[], int] | None = None,
 ) -> int:
     """Execute all 6 Team Code Review, Modularity & Security Audit gates."""
     print("=====================================================================")
@@ -243,10 +244,14 @@ def run_review_gates(
             return rc
     print(f"[PASS] Gate 5: All {len(REQUIRED_UI_DOM_IDS)} UI Component test IDs & Next.js 15 TypeScript contracts verified.")
 
-    # Gate 6: 14-Stage End-to-End Functional, Local LLM & Zero-Trust MCP Verification Suite
+    # Gate 6: 14-Stage End-to-End Functional, Local LLM & Zero-Trust MCP Verification Suite + Automated Tests
     rc = run_verify()
     if rc != 0:
         return rc
+    if run_tests is not None:
+        rc = run_tests()
+        if rc != 0:
+            return rc
     print("=====================================================================")
     print("ALL TEAM CODE REVIEW, MODULARITY & SECURITY GATES PASSED")
     print("=====================================================================")
