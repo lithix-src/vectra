@@ -8,13 +8,15 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict
 
-from fastapi import APIRouter, HTTPException, Query
+from auth import coerce_tenant_context, resolve_tenant_context
+from fastapi import APIRouter, Depends, HTTPException, Query
 from schemas import (
     CollectorScheduleUpdateRequest,
     CustomSignalIngestRequest,
     InboundEmailWebhookRequest,
 )
 from sqlalchemy import select
+from state_store import get_state_store
 from tasks import (
     configure_collector_schedule,
     get_collector_schedule_status,
@@ -29,6 +31,7 @@ from worker import (
 )
 
 router = APIRouter()
+_PKCE_STATE_NAMESPACE = "pkce_states"
 _PKCE_STATE_STORE: Dict[str, Dict[str, str]] = {}
 
 
@@ -49,8 +52,10 @@ async def update_collector_schedule_endpoint(
     req: CollectorScheduleUpdateRequest,
     tenant_user_id: str = "erik",
     tenant_org_id: str = "vectra-advisory",
+    tenant: TenantContext = Depends(resolve_tenant_context),
 ) -> Dict[str, Any]:
     """Configure collector pack polling interval and optionally trigger an immediate run."""
+    ctx = coerce_tenant_context(tenant, tenant_user_id, tenant_org_id)
     try:
         updated_sched = configure_collector_schedule(
             req.pack_id,
@@ -64,8 +69,8 @@ async def update_collector_schedule_endpoint(
     if req.run_immediately:
         run_result = await run_collector_pack(
             pack_id=req.pack_id,
-            owner_user_id=tenant_user_id,
-            owner_org_id=tenant_org_id,
+            owner_user_id=ctx.user_id,
+            owner_org_id=ctx.org_id,
             allow_live_http=req.allow_live_http,
         )
     return {"schedule": updated_sched, "run_result": run_result}
@@ -75,11 +80,14 @@ async def update_collector_schedule_endpoint(
 async def run_public_enterprise_collectors(
     collector_tier: str = "all",
     tenant_user_id: str = "erik",
+    tenant_org_id: str = "vectra-advisory",
+    tenant: TenantContext = Depends(resolve_tenant_context),
 ) -> Dict[str, Any]:
     """Trigger Fortune 500 Eng Blogs, SEC EDGAR 10-K/8-K, and NIST/EU AI Act/FDA collectors."""
+    ctx = coerce_tenant_context(tenant, tenant_user_id, tenant_org_id)
     return await collect_public_enterprise_feeds_activity(
         collector_tier=collector_tier,
-        owner_user_id=tenant_user_id,
+        owner_user_id=ctx.user_id,
     )
 
 
@@ -87,13 +95,14 @@ async def run_public_enterprise_collectors(
 async def list_user_integrations(
     tenant_user_id: str = "erik",
     tenant_org_id: str = "vectra-advisory",
+    tenant: TenantContext = Depends(resolve_tenant_context),
 ) -> Dict[str, Any]:
-    tenant = TenantContext(user_id=tenant_user_id, org_id=tenant_org_id)
-    async with tenant_session(tenant) as session:
-        stmt = select(UserIntegration).where(UserIntegration.owner_user_id == tenant.user_id)
+    ctx = coerce_tenant_context(tenant, tenant_user_id, tenant_org_id)
+    async with tenant_session(ctx) as session:
+        stmt = select(UserIntegration).where(UserIntegration.owner_user_id == ctx.user_id)
         rows = (await session.execute(stmt)).scalars().all()
         return {
-            "owner_user_id": tenant.user_id,
+            "owner_user_id": ctx.user_id,
             "encryption_standard": "AES-256-GCM Envelope (KMS Wrapped DEK)",
             "integrations": [
                 {
@@ -123,11 +132,13 @@ async def x_oauth2_pkce_connect(owner_user_id: str = "erik") -> Dict[str, Any]:
     state = secrets.token_urlsafe(24)
 
     scopes = ["tweet.read", "users.read", "list.read", "bookmark.read", "offline.access"]
-    _PKCE_STATE_STORE[state] = {
+    entry = {
         "owner_user_id": owner_user_id,
         "code_verifier": code_verifier,
         "code_challenge": code_challenge,
     }
+    get_state_store().set_item(_PKCE_STATE_NAMESPACE, state, entry, max_items=256)
+    _PKCE_STATE_STORE[state] = entry
     if len(_PKCE_STATE_STORE) > 256:
         oldest_key = next(iter(_PKCE_STATE_STORE))
         _PKCE_STATE_STORE.pop(oldest_key, None)
@@ -157,7 +168,9 @@ async def x_oauth2_pkce_callback(
     code: str = "simulated_x_oauth2_auth_code",
 ) -> Dict[str, Any]:
     """Complete X OAuth 2.0 PKCE callback, seal tokens in AES-256-GCM envelope vault, and trigger sync."""
-    pkce_entry = _PKCE_STATE_STORE.pop(state, {"owner_user_id": "erik", "code_verifier": "verified"})
+    persisted_entry = get_state_store().pop_item(_PKCE_STATE_NAMESPACE, state, None)
+    mem_entry = _PKCE_STATE_STORE.pop(state, None)
+    pkce_entry = persisted_entry or mem_entry or {"owner_user_id": "erik", "code_verifier": "verified"}
     owner_user_id = pkce_entry["owner_user_id"]
     refresh_result = await refresh_x_oauth2_tokens_activity(owner_user_id=owner_user_id)
     return {
@@ -174,17 +187,19 @@ async def refresh_integration_credentials(
     provider: str,
     tenant_user_id: str = "erik",
     tenant_org_id: str = "vectra-advisory",
+    tenant: TenantContext = Depends(resolve_tenant_context),
 ) -> Dict[str, Any]:
     """Rotate OAuth token or session cookie inside worker memory and update integration status to healthy."""
+    ctx = coerce_tenant_context(tenant, tenant_user_id, tenant_org_id)
     if provider == "x_oauth2":
-        res = await refresh_x_oauth2_tokens_activity(owner_user_id=tenant_user_id)
+        res = await refresh_x_oauth2_tokens_activity(owner_user_id=ctx.user_id)
         return {"status": "healthy", "provider": provider, "detail": res}
 
     vault = KMSEnvelopeVault()
     now = datetime.now(timezone.utc)
-    async with tenant_session(TenantContext(user_id=tenant_user_id, org_id=tenant_org_id)) as session:
+    async with tenant_session(ctx) as session:
         stmt = select(UserIntegration).where(
-            UserIntegration.owner_user_id == tenant_user_id,
+            UserIntegration.owner_user_id == ctx.user_id,
             UserIntegration.provider == provider,
         )
         integ = (await session.execute(stmt)).scalars().first()
@@ -193,7 +208,7 @@ async def refresh_integration_credentials(
 
         new_env = vault.encrypt_payload(
             {"rotated_at": now.isoformat(), "provider": provider, "session": secrets.token_hex(16)},
-            aad_context=f"{tenant_user_id}:{provider}",
+            aad_context=f"{ctx.user_id}:{provider}",
         )
         integ.encrypted_dek = new_env.encrypted_dek
         integ.encryption_iv = new_env.encryption_iv
@@ -251,8 +266,10 @@ async def ingest_custom_signal(
     req: CustomSignalIngestRequest,
     tenant_user_id: str = "erik",
     tenant_org_id: str = "vectra-advisory",
+    tenant: TenantContext = Depends(resolve_tenant_context),
 ) -> Dict[str, Any]:
     """Ingest a custom interactive field signal and cluster into 14-day Canonical Nodes."""
+    ctx = coerce_tenant_context(tenant, tenant_user_id, tenant_org_id)
     payload = IngestItemPayload(
         title=req.title,
         exact_quote=req.exact_quote,
@@ -263,8 +280,8 @@ async def ingest_custom_signal(
         authority_tier=req.authority_tier,
         provenance_license=req.provenance_license,
         visibility=req.visibility,
-        owner_user_id=tenant_user_id,
-        owner_org_id=tenant_org_id,
+        owner_user_id=ctx.user_id,
+        owner_org_id=ctx.org_id,
         industry_verticals=req.industry_verticals,
     )
     res = await cluster_and_attach_source_activity(payload)

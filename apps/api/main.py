@@ -1,6 +1,8 @@
 """VECTRA FastAPI Entrypoint — Modular REST, Local LLM, MCP Gateway & RLS Graph API (`apps/api/main.py`).
 
 Composes domain routers & services:
+- `auth.py`: HMAC-SHA256 signed tenant authentication, `POST /api/auth/token`, and strict CORS policy
+- `state_store.py`: Persistent Redis / compact JSON runtime state store
 - `schemas.py`: Pydantic v2 request/response schemas
 - `graph_service.py`: Multi-tenant RLS graph assembly, openCypher builder, and `[[Wikilink]]` edge sync
 - `mcp_tools.py` & `mcp_gateway.py`: Zero-Trust Model Context Protocol (MCP) JSON-RPC 2.0 Broker
@@ -15,7 +17,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Dict
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
 
@@ -25,6 +27,17 @@ for extra_path in (ROOT_DIR / "apps" / "api", ROOT_DIR / "packages" / "db", ROOT
     if path_str not in sys.path:
         sys.path.insert(0, path_str)
 
+from auth import (  # noqa: E402
+    TokenIssueRequest,
+    coerce_tenant_context,
+    create_tenant_token,
+    get_allowed_cors_origins,
+    get_auth_mode,
+    issue_tenant_token_endpoint,
+    resolve_tenant_context,
+    router as auth_router,
+    verify_tenant_token,
+)
 from graph_service import (  # noqa: E402
     build_rls_graph_payload,
     build_safe_cypher_query,
@@ -107,7 +120,7 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=get_allowed_cors_origins(),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -122,6 +135,7 @@ async def health_check() -> Dict[str, Any]:
         "service": "vectra-api",
         "rls_enforced": True,
         "kms_cipher": "AES-256-GCM",
+        "auth_mode": get_auth_mode(),
         "default_tenant": "erik@vectra-advisory",
         "llm_provider": llm_cfg.provider,
         "llm_model": llm_cfg.model,
@@ -183,14 +197,12 @@ async def handle_mcp_jsonrpc_endpoint(
     req: MCPJsonRpcRequest,
     tenant_user_id: str = "erik",
     tenant_org_id: str = "vectra-advisory",
+    tenant: TenantContext = Depends(resolve_tenant_context),
 ) -> Dict[str, Any]:
     """Execute a Zero-Trust Model Context Protocol (MCP) JSON-RPC 2.0 request."""
+    ctx = coerce_tenant_context(tenant, tenant_user_id, tenant_org_id)
     try:
-        return await mcp_gateway.handle_jsonrpc(
-            req,
-            tenant_user_id=tenant_user_id,
-            tenant_org_id=tenant_org_id,
-        )
+        return await mcp_gateway.handle_jsonrpc(req, tenant_user_id=ctx.user_id, tenant_org_id=ctx.org_id)
     except MCPPolicyViolationError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
 
@@ -200,9 +212,10 @@ async def get_graph(
     vertical: str = "All Verticals",
     tenant_user_id: str = "erik",
     tenant_org_id: str = "vectra-advisory",
+    tenant: TenantContext = Depends(resolve_tenant_context),
 ) -> Dict[str, Any]:
-    tenant = TenantContext(user_id=tenant_user_id, org_id=tenant_org_id)
-    return await build_rls_graph_payload(tenant=tenant, vertical=vertical)
+    ctx = coerce_tenant_context(tenant, tenant_user_id, tenant_org_id)
+    return await build_rls_graph_payload(tenant=ctx, vertical=vertical)
 
 
 @app.get("/api/graph/cypher")
@@ -210,13 +223,11 @@ async def get_apache_age_cypher_query(
     vertical: str = "All Verticals",
     tenant_user_id: str = "erik",
     tenant_org_id: str = "vectra-advisory",
+    tenant: TenantContext = Depends(resolve_tenant_context),
 ) -> Dict[str, Any]:
     """Return the equivalent Apache AGE openCypher query for the active RLS-scoped subgraph."""
-    return build_safe_cypher_query(
-        vertical=vertical,
-        tenant_user_id=tenant_user_id,
-        tenant_org_id=tenant_org_id,
-    )
+    ctx = coerce_tenant_context(tenant, tenant_user_id, tenant_org_id)
+    return build_safe_cypher_query(vertical=vertical, tenant_user_id=ctx.user_id, tenant_org_id=ctx.org_id)
 
 
 @app.patch("/api/nodes/{node_id}/weight")
@@ -225,23 +236,18 @@ async def update_node_weight(
     req: WeightUpdateRequest,
     tenant_user_id: str = "erik",
     tenant_org_id: str = "vectra-advisory",
+    tenant: TenantContext = Depends(resolve_tenant_context),
 ) -> Dict[str, Any]:
-    tenant = TenantContext(user_id=tenant_user_id, org_id=tenant_org_id)
-    async with tenant_session(tenant) as session:
-        stmt = select(CanonicalNode).where(
-            CanonicalNode.id == node_id,
-            rls_visibility_filter(CanonicalNode, tenant),
-        )
+    ctx = coerce_tenant_context(tenant, tenant_user_id, tenant_org_id)
+    async with tenant_session(ctx) as session:
+        stmt = select(CanonicalNode).where(CanonicalNode.id == node_id, rls_visibility_filter(CanonicalNode, ctx))
         node = (await session.execute(stmt)).scalars().first()
         if not node:
             raise HTTPException(status_code=404, detail=f"Node {node_id} not found in tenant RLS view")
-
         node.consultant_weight = round(float(req.consultant_weight), 2)
         await session.commit()
-
-    graph = await build_rls_graph_payload(tenant=tenant)
-    updated_node = next((n for n in graph["nodes"] if n["id"] == node_id), None)
-    return {"status": "updated", "node": updated_node}
+    graph = await build_rls_graph_payload(tenant=ctx)
+    return {"status": "updated", "node": next((n for n in graph["nodes"] if n["id"] == node_id), None)}
 
 
 @app.post("/api/edges")
@@ -249,22 +255,21 @@ async def create_manual_edge(
     req: CreateEdgeRequest,
     tenant_user_id: str = "erik",
     tenant_org_id: str = "vectra-advisory",
+    tenant: TenantContext = Depends(resolve_tenant_context),
 ) -> Dict[str, Any]:
     if req.source_node_id == req.target_node_id:
         raise HTTPException(status_code=400, detail="Self-loop edges are not permitted")
-
-    tenant = TenantContext(user_id=tenant_user_id, org_id=tenant_org_id)
-    async with tenant_session(tenant) as session:
+    ctx = coerce_tenant_context(tenant, tenant_user_id, tenant_org_id)
+    async with tenant_session(ctx) as session:
         existing_stmt = select(AssociativeEdge).where(
             AssociativeEdge.source_node_id == req.source_node_id,
             AssociativeEdge.target_node_id == req.target_node_id,
             AssociativeEdge.relation_type == req.relation_type,
-            rls_visibility_filter(AssociativeEdge, tenant),
+            rls_visibility_filter(AssociativeEdge, ctx),
         )
         edge = (await session.execute(existing_stmt)).scalars().first()
         if edge:
-            edge.weight = req.weight
-            edge.is_user_created = True
+            edge.weight, edge.is_user_created = req.weight, True
             edge.consultant_note = req.consultant_note or edge.consultant_note
         else:
             edge = AssociativeEdge(
@@ -275,8 +280,8 @@ async def create_manual_edge(
                 is_user_created=True,
                 consultant_note=req.consultant_note or "Created interactively by Erik on canvas",
                 visibility="user_private",
-                owner_org_id=tenant.org_id,
-                owner_user_id=tenant.user_id,
+                owner_org_id=ctx.org_id,
+                owner_user_id=ctx.user_id,
             )
             session.add(edge)
         await session.commit()
@@ -302,54 +307,32 @@ async def save_consultant_note_and_sync_wikilinks(
     req: NoteUpdateRequest,
     tenant_user_id: str = "erik",
     tenant_org_id: str = "vectra-advisory",
+    tenant: TenantContext = Depends(resolve_tenant_context),
 ) -> Dict[str, Any]:
     """Save per-node Markdown note, extract `[[wikilinks]]`, and auto-upsert `associative_edges`."""
-    tenant = TenantContext(user_id=tenant_user_id, org_id=tenant_org_id)
-    return await sync_consultant_note_and_wikilinks(node_id=node_id, req=req, tenant=tenant)
+    ctx = coerce_tenant_context(tenant, tenant_user_id, tenant_org_id)
+    return await sync_consultant_note_and_wikilinks(node_id=node_id, req=req, tenant=ctx)
 
 
+app.include_router(auth_router)
 app.include_router(ingest_auth_router)
 app.include_router(copilot_deliverables_router)
 
 __all__ = [
-    "CollectorScheduleUpdateRequest",
-    "CopilotCitationRef",
-    "CopilotQueryRequest",
-    "CopilotStructuredResponse",
-    "CreateEdgeRequest",
-    "CreatePresentationSessionRequest",
-    "CustomSignalIngestRequest",
-    "ExportPptxRequest",
-    "INDUSTRY_VERTICALS",
-    "InboundEmailWebhookRequest",
-    "LocalEmbedRequest",
-    "NoteUpdateRequest",
-    "WeightUpdateRequest",
-    "app",
-    "create_local_embedding",
-    "create_manual_edge",
-    "create_presentation_session",
-    "export_executive_brief",
-    "export_pptx_deck",
-    "get_apache_age_cypher_query",
-    "get_collector_packs_endpoint",
-    "get_graph",
-    "get_local_llm_runtime_status",
-    "get_mcp_gateway_status",
-    "get_presentation_session",
-    "handle_mcp_jsonrpc_endpoint",
-    "inbound_newsletter_webhook",
-    "ingest_custom_signal",
-    "list_user_integrations",
-    "query_subgraph_copilot",
-    "refresh_integration_credentials",
-    "register_mcp_server",
-    "run_public_enterprise_collectors",
-    "save_consultant_note_and_sync_wikilinks",
-    "update_collector_schedule_endpoint",
-    "update_local_llm_runtime_config",
-    "update_mcp_gateway_policy",
-    "update_node_weight",
-    "x_oauth2_pkce_callback",
-    "x_oauth2_pkce_connect",
+    "CollectorScheduleUpdateRequest", "CopilotCitationRef", "CopilotQueryRequest",
+    "CopilotStructuredResponse", "CreateEdgeRequest", "CreatePresentationSessionRequest",
+    "CustomSignalIngestRequest", "ExportPptxRequest", "INDUSTRY_VERTICALS",
+    "InboundEmailWebhookRequest", "LocalEmbedRequest", "NoteUpdateRequest",
+    "TokenIssueRequest", "WeightUpdateRequest", "app", "create_local_embedding",
+    "create_manual_edge", "create_presentation_session", "create_tenant_token",
+    "export_executive_brief", "export_pptx_deck", "get_allowed_cors_origins",
+    "get_apache_age_cypher_query", "get_collector_packs_endpoint", "get_graph",
+    "get_local_llm_runtime_status", "get_mcp_gateway_status", "get_presentation_session",
+    "handle_mcp_jsonrpc_endpoint", "inbound_newsletter_webhook", "ingest_custom_signal",
+    "issue_tenant_token_endpoint", "list_user_integrations", "query_subgraph_copilot",
+    "refresh_integration_credentials", "register_mcp_server", "resolve_tenant_context",
+    "run_public_enterprise_collectors", "save_consultant_note_and_sync_wikilinks",
+    "update_collector_schedule_endpoint", "update_local_llm_runtime_config",
+    "update_mcp_gateway_policy", "update_node_weight", "verify_tenant_token",
+    "x_oauth2_pkce_callback", "x_oauth2_pkce_connect",
 ]

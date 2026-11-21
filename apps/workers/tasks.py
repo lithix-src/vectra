@@ -4,26 +4,34 @@ Provides:
 1. Curated & Live Enterprise Intelligence Collector Packs (`f500_ai_capex`, `sec_edgar_8k`, `nist_eu_ai_act`).
 2. Standards-compliant RSS 2.0 / Atom XML parser (`parse_rss_or_atom_xml`) and optional live HTTP feed fetching
    (including SEC EDGAR `User-Agent` compliance) with automatic deterministic fallback to curated dispatches.
-3. In-memory & Temporal-compatible Collector Schedule Registry (`get_collector_schedule_status`,
-   `configure_collector_schedule`, `run_collector_pack`, `run_scheduled_collectors`).
-4. Re-exported Temporal workflows and activities from `worker.py`.
+3. Persistent Collector Schedule Registry (`get_collector_schedule_status`, `configure_collector_schedule`,
+   `run_collector_pack`, `run_scheduled_collectors`) backed by `VectraStateStore` / compact JSON fallback.
+4. Re-exported Temporal workflows, schedule registration, and activities from `worker.py`.
 """
 from __future__ import annotations
 
+import json
+import os
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any, Dict, List
 
 import httpx
 from worker import (
     IngestItemPayload,
     MultiTierIngestionWorkflow,
+    ScheduledCollectorWorkflow,
     cluster_and_attach_source_activity,
     collect_public_enterprise_feeds_activity,
     refresh_x_oauth2_tokens_activity,
+    register_temporal_schedules,
+    run_collector_pack_activity,
 )
 
 SEC_EDGAR_USER_AGENT = "VECTRA-Advisory-OS/1.2 (erik@vectra.ai)"
+_SCHEDULES_NAMESPACE = "collector_schedules"
+_FALLBACK_STATE_FILE = Path(__file__).resolve().parents[2] / "packages" / "db" / ".vectra_runtime_state.json"
 
 CURATED_COLLECTOR_PACKS: Dict[str, Dict[str, Any]] = {
     "f500_ai_capex": {
@@ -31,10 +39,7 @@ CURATED_COLLECTOR_PACKS: Dict[str, Dict[str, Any]] = {
         "name": "Fortune 500 Engineering & AI CapEx Telemetry",
         "tier": 1,
         "source_type": "eng_blog",
-        "feed_urls": [
-            "https://netflixtechblog.com/feed",
-            "https://stripe.com/blog/feed.rss",
-        ],
+        "feed_urls": ["https://netflixtechblog.com/feed", "https://stripe.com/blog/feed.rss"],
         "industry_verticals": ["Cross-Industry Horizontal", "Retail/CPG", "Financial Services"],
         "curated_items": [
             {
@@ -64,9 +69,7 @@ CURATED_COLLECTOR_PACKS: Dict[str, Dict[str, Any]] = {
         "name": "SEC EDGAR Form 10-K / 8-K AI Operational Disclosures",
         "tier": 1,
         "source_type": "sec_filing",
-        "feed_urls": [
-            "https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=8-K&output=atom",
-        ],
+        "feed_urls": ["https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=8-K&output=atom"],
         "industry_verticals": ["Financial Services", "Cross-Industry Horizontal"],
         "curated_items": [
             {
@@ -86,14 +89,8 @@ CURATED_COLLECTOR_PACKS: Dict[str, Dict[str, Any]] = {
         "name": "NIST AI RMF / EU AI Act Annex IV / OCC SR 11-7 Standards",
         "tier": 1,
         "source_type": "regulatory",
-        "feed_urls": [
-            "https://www.nist.gov/news-events/artificial-intelligence/rss.xml",
-        ],
-        "industry_verticals": [
-            "Financial Services",
-            "Healthcare & Life Sciences",
-            "Cross-Industry Horizontal",
-        ],
+        "feed_urls": ["https://www.nist.gov/news-events/artificial-intelligence/rss.xml"],
+        "industry_verticals": ["Financial Services", "Healthcare & Life Sciences", "Cross-Industry Horizontal"],
         "curated_items": [
             {
                 "title": "EU AI Act High-Risk & GPAI Enforcement + OCC SR 11-7 Harmonization",
@@ -109,20 +106,66 @@ CURATED_COLLECTOR_PACKS: Dict[str, Dict[str, Any]] = {
     },
 }
 
-_COLLECTOR_SCHEDULE_STATE: Dict[str, Dict[str, Any]] = {
-    pack_id: {
-        "pack_id": pack_id,
-        "name": meta["name"],
-        "tier": meta["tier"],
-        "enabled": True,
-        "interval_minutes": 60 if pack_id != "sec_edgar_8k" else 30,
-        "last_run_at": None,
-        "next_run_at": (datetime.now(timezone.utc) + timedelta(minutes=30)).isoformat(),
-        "last_items_ingested": 0,
-        "execution_mode": "curated_verified_fallback",
+
+def _default_schedule_state() -> Dict[str, Dict[str, Any]]:
+    return {
+        pid: {
+            "pack_id": pid,
+            "name": meta["name"],
+            "tier": meta["tier"],
+            "enabled": True,
+            "interval_minutes": 60 if pid != "sec_edgar_8k" else 30,
+            "last_run_at": None,
+            "next_run_at": (datetime.now(timezone.utc) + timedelta(minutes=30)).isoformat(),
+            "last_items_ingested": 0,
+            "execution_mode": "curated_verified_fallback",
+        }
+        for pid, meta in CURATED_COLLECTOR_PACKS.items()
     }
-    for pack_id, meta in CURATED_COLLECTOR_PACKS.items()
-}
+
+
+def _load_persisted_schedules() -> Dict[str, Any]:
+    try:
+        from state_store import get_state_store  # type: ignore[import-not-found]
+
+        return get_state_store().get_namespace(_SCHEDULES_NAMESPACE)
+    except Exception:
+        pass
+    try:
+        state_file = Path(os.getenv("VECTRA_STATE_FILE", "").strip() or _FALLBACK_STATE_FILE)
+        if state_file.exists():
+            scheds = json.loads(state_file.read_text(encoding="utf-8") or "{}").get(_SCHEDULES_NAMESPACE, {})
+            return dict(scheds) if isinstance(scheds, dict) else {}
+    except Exception:
+        pass
+    return {}
+
+
+def _persist_schedules(schedules: Dict[str, Dict[str, Any]]) -> None:
+    try:
+        from state_store import get_state_store  # type: ignore[import-not-found]
+
+        get_state_store().set_namespace(_SCHEDULES_NAMESPACE, schedules)
+        return
+    except Exception:
+        pass
+    try:
+        state_file = Path(os.getenv("VECTRA_STATE_FILE", "").strip() or _FALLBACK_STATE_FILE)
+        state_file.parent.mkdir(parents=True, exist_ok=True)
+        existing = json.loads(state_file.read_text(encoding="utf-8") or "{}") if state_file.exists() else {}
+        existing = existing if isinstance(existing, dict) else {}
+        existing[_SCHEDULES_NAMESPACE] = schedules
+        tmp = state_file.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(existing, separators=(",", ":"), default=str), encoding="utf-8")
+        os.replace(tmp, state_file)
+    except Exception:
+        pass
+
+
+_COLLECTOR_SCHEDULE_STATE: Dict[str, Dict[str, Any]] = _default_schedule_state()
+for _pid, _saved in _load_persisted_schedules().items():
+    if _pid in _COLLECTOR_SCHEDULE_STATE and isinstance(_saved, dict):
+        _COLLECTOR_SCHEDULE_STATE[_pid].update(_saved)
 
 
 def parse_rss_or_atom_xml(xml_text: str, max_items: int = 3) -> List[Dict[str, str]]:
@@ -135,28 +178,18 @@ def parse_rss_or_atom_xml(xml_text: str, max_items: int = 3) -> List[Dict[str, s
     except ET.ParseError:
         return items
 
-    # RSS 2.0 <item> elements
     for item_el in root.findall(".//item")[:max_items]:
         title = (item_el.findtext("title") or "").strip()
         link = (item_el.findtext("link") or "").strip()
         desc = (item_el.findtext("description") or "").strip()
         if title and (desc or link):
-            items.append(
-                {
-                    "title": title[:240],
-                    "exact_quote": (desc or title)[:420],
-                    "direct_url": link or "https://vectra.local/rss",
-                }
-            )
+            items.append({"title": title[:240], "exact_quote": (desc or title)[:420], "direct_url": link or "https://vectra.local/rss"})
     if items:
         return items
 
-    # Atom <entry> elements (with or without default namespace)
     for entry_el in root.iter():
         if entry_el.tag.endswith("entry"):
-            title = ""
-            summary = ""
-            link = ""
+            title, summary, link = "", "", ""
             for child in entry_el:
                 tag = child.tag.split("}")[-1]
                 if tag == "title" and child.text:
@@ -166,13 +199,7 @@ def parse_rss_or_atom_xml(xml_text: str, max_items: int = 3) -> List[Dict[str, s
                 elif tag == "link" and not link:
                     link = child.attrib.get("href", "").strip() or (child.text or "").strip()
             if title:
-                items.append(
-                    {
-                        "title": title[:240],
-                        "exact_quote": (summary or title)[:420],
-                        "direct_url": link or "https://www.sec.gov/edgar",
-                    }
-                )
+                items.append({"title": title[:240], "exact_quote": (summary or title)[:420], "direct_url": link or "https://www.sec.gov/edgar"})
             if len(items) >= max_items:
                 break
     return items
@@ -185,15 +212,8 @@ async def run_collector_pack(
     owner_org_id: str = "vectra-advisory",
     allow_live_http: bool = False,
 ) -> Dict[str, Any]:
-    """Execute one or all collector packs, optionally probing live RSS/SEC feeds before falling back to curated items."""
-    target_packs = (
-        list(CURATED_COLLECTOR_PACKS.keys())
-        if pack_id == "all"
-        else [pack_id]
-        if pack_id in CURATED_COLLECTOR_PACKS
-        else list(CURATED_COLLECTOR_PACKS.keys())
-    )
-
+    """Execute one or all collector packs, optionally probing live RSS/SEC feeds before curated fallback."""
+    target_packs = [pack_id] if pack_id in CURATED_COLLECTOR_PACKS else list(CURATED_COLLECTOR_PACKS.keys())
     now = datetime.now(timezone.utc)
     clustered_results: List[Dict[str, Any]] = []
     packs_executed: List[str] = []
@@ -214,43 +234,32 @@ async def run_collector_pack(
                             parsed = parse_rss_or_atom_xml(resp.text, max_items=2)
                             if parsed:
                                 for p in parsed:
-                                    p["source_name"] = pack["name"]
-                                    p["author_handle"] = f"@{pid}"
+                                    p["source_name"], p["author_handle"] = pack["name"], f"@{pid}"
                                 raw_signals.extend(parsed)
                                 mode_used = "live_rss_atom_feed"
             except Exception:
                 raw_signals = []
 
-        if not raw_signals:
-            raw_signals = list(pack["curated_items"])
-
-        pack_count = 0
+        raw_signals = raw_signals or list(pack["curated_items"])
         for sig in raw_signals:
             payload = IngestItemPayload(
-                title=sig["title"],
-                exact_quote=sig["exact_quote"],
-                direct_url=sig["direct_url"],
-                source_type=pack["source_type"],
-                source_name=sig.get("source_name", pack["name"]),
-                author_handle=sig.get("author_handle", f"@{pid}"),
-                authority_tier=int(pack["tier"]),
-                provenance_license="public",
-                visibility="global",
-                owner_user_id=owner_user_id,
-                owner_org_id=owner_org_id,
-                industry_verticals=list(pack["industry_verticals"]),
+                title=sig["title"], exact_quote=sig["exact_quote"], direct_url=sig["direct_url"],
+                source_type=pack["source_type"], source_name=sig.get("source_name", pack["name"]),
+                author_handle=sig.get("author_handle", f"@{pid}"), authority_tier=int(pack["tier"]),
+                provenance_license="public", visibility="global", owner_user_id=owner_user_id,
+                owner_org_id=owner_org_id, industry_verticals=list(pack["industry_verticals"]),
             )
             res = await cluster_and_attach_source_activity(payload)
             res["pack_id"] = pid
             clustered_results.append(res)
-            pack_count += 1
 
         sched = _COLLECTOR_SCHEDULE_STATE[pid]
         sched["last_run_at"] = now.isoformat()
         sched["next_run_at"] = (now + timedelta(minutes=int(sched["interval_minutes"]))).isoformat()
-        sched["last_items_ingested"] = pack_count
+        sched["last_items_ingested"] = len(raw_signals)
         sched["execution_mode"] = mode_used
 
+    _persist_schedules(_COLLECTOR_SCHEDULE_STATE)
     return {
         "status": "completed",
         "packs_executed": packs_executed,
@@ -262,10 +271,10 @@ async def run_collector_pack(
 
 def get_collector_schedule_status() -> Dict[str, Any]:
     """Return all curated collector packs and their current worker scheduling metadata."""
-    packs_out: List[Dict[str, Any]] = []
-    for pid, meta in CURATED_COLLECTOR_PACKS.items():
-        sched = _COLLECTOR_SCHEDULE_STATE[pid]
-        packs_out.append(
+    return {
+        "worker_queue": "vectra-intelligence-queue",
+        "sec_edgar_user_agent": SEC_EDGAR_USER_AGENT,
+        "packs": [
             {
                 "id": pid,
                 "name": meta["name"],
@@ -274,58 +283,41 @@ def get_collector_schedule_status() -> Dict[str, Any]:
                 "feed_urls": meta["feed_urls"],
                 "industry_verticals": meta["industry_verticals"],
                 "curated_signal_count": len(meta["curated_items"]),
-                "schedule": dict(sched),
+                "schedule": dict(_COLLECTOR_SCHEDULE_STATE[pid]),
             }
-        )
-    return {
-        "worker_queue": "vectra-intelligence-queue",
-        "sec_edgar_user_agent": SEC_EDGAR_USER_AGENT,
-        "packs": packs_out,
+            for pid, meta in CURATED_COLLECTOR_PACKS.items()
+        ],
     }
 
 
 def configure_collector_schedule(
-    pack_id: str,
-    *,
-    interval_minutes: int = 60,
-    enabled: bool = True,
+    pack_id: str, *, interval_minutes: int = 60, enabled: bool = True
 ) -> Dict[str, Any]:
-    """Update the polling interval and enabled flag for a collector pack."""
+    """Update and persist the polling interval and enabled flag for a collector pack."""
     if pack_id not in _COLLECTOR_SCHEDULE_STATE:
         raise ValueError(f"Unknown collector pack_id: {pack_id}")
-    clamped_interval = max(5, min(1440, int(interval_minutes)))
+    clamped = max(5, min(1440, int(interval_minutes)))
     now = datetime.now(timezone.utc)
     sched = _COLLECTOR_SCHEDULE_STATE[pack_id]
-    sched["interval_minutes"] = clamped_interval
+    sched["interval_minutes"] = clamped
     sched["enabled"] = bool(enabled)
-    sched["next_run_at"] = (now + timedelta(minutes=clamped_interval)).isoformat() if enabled else None
+    sched["next_run_at"] = (now + timedelta(minutes=clamped)).isoformat() if enabled else None
+    _persist_schedules(_COLLECTOR_SCHEDULE_STATE)
     return dict(sched)
 
 
-async def run_scheduled_collectors(
-    collector_tier: str = "all",
-    owner_user_id: str = "erik",
-) -> Dict[str, Any]:
+async def run_scheduled_collectors(collector_tier: str = "all", owner_user_id: str = "erik") -> Dict[str, Any]:
     """Execute scheduled public enterprise & regulatory feed ingestion (F500 CapEx, SEC 8-K, NIST AI RMF)."""
     if collector_tier in CURATED_COLLECTOR_PACKS:
         return await run_collector_pack(collector_tier, owner_user_id=owner_user_id)
-    return await collect_public_enterprise_feeds_activity(
-        collector_tier=collector_tier,
-        owner_user_id=owner_user_id,
-    )
+    return await collect_public_enterprise_feeds_activity(collector_tier=collector_tier, owner_user_id=owner_user_id)
 
 
 __all__ = [
-    "CURATED_COLLECTOR_PACKS",
-    "IngestItemPayload",
-    "MultiTierIngestionWorkflow",
-    "SEC_EDGAR_USER_AGENT",
-    "cluster_and_attach_source_activity",
-    "collect_public_enterprise_feeds_activity",
-    "configure_collector_schedule",
-    "get_collector_schedule_status",
-    "parse_rss_or_atom_xml",
-    "refresh_x_oauth2_tokens_activity",
-    "run_collector_pack",
+    "CURATED_COLLECTOR_PACKS", "IngestItemPayload", "MultiTierIngestionWorkflow",
+    "SEC_EDGAR_USER_AGENT", "ScheduledCollectorWorkflow", "cluster_and_attach_source_activity",
+    "collect_public_enterprise_feeds_activity", "configure_collector_schedule",
+    "get_collector_schedule_status", "parse_rss_or_atom_xml", "refresh_x_oauth2_tokens_activity",
+    "register_temporal_schedules", "run_collector_pack", "run_collector_pack_activity",
     "run_scheduled_collectors",
 ]
