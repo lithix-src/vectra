@@ -6,6 +6,7 @@ import {
   Briefcase,
   Cpu,
   Download,
+  KeyRound,
   PlusCircle,
   Presentation,
   RefreshCw,
@@ -25,6 +26,8 @@ interface WorkspaceHeaderProps {
   llmStatus: LocalLLMStatus;
   collectorStatus: CollectorPacksStatus;
   pptxDownloading: boolean;
+  hasSignedToken: boolean;
+  onOpenAuthModal: () => void;
   onOpenMCPModal: () => void;
   onOpenLLMModal: () => void;
   onOpenCollectorModal: () => void;
@@ -40,6 +43,8 @@ export default function WorkspaceHeader({
   llmStatus,
   collectorStatus,
   pptxDownloading,
+  hasSignedToken,
+  onOpenAuthModal,
   onOpenMCPModal,
   onOpenLLMModal,
   onOpenCollectorModal,
@@ -204,6 +209,23 @@ export default function WorkspaceHeader({
             title="Zero-Trust MCP Security & Audit Log"
           >
             <ShieldCheck className="w-3.5 h-3.5" />
+          </button>
+
+          <button
+            id="open-auth-session-modal-btn"
+            type="button"
+            onClick={onOpenAuthModal}
+            className="p-1.5 rounded-md hover:bg-slate-800 text-slate-400 hover:text-emerald-300 flex items-center gap-1 transition"
+            title={
+              hasSignedToken
+                ? "Tenant Auth Session (Signed HMAC Bearer Active)"
+                : "Tenant Auth Session (Dev Mode — Mint Signed Bearer Token)"
+            }
+          >
+            {hasSignedToken && (
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+            )}
+            <KeyRound className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>

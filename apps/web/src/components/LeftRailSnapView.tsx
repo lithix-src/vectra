@@ -1,9 +1,15 @@
 "use client";
 
-import React from "react";
-import { GitBranch, Search, X } from "lucide-react";
+import React, { useMemo, useState } from "react";
+import { Clock, GitBranch, Search, X } from "lucide-react";
 import LeftRailDrawers from "@/components/LeftRailDrawers";
 import { NodeContextMatchResult } from "@/lib/contextMatcher";
+import {
+  formatRelativeFreshness,
+  getLatestSourceTimestamp,
+  KnowledgeSortMode,
+  sortKnowledgeNodes,
+} from "@/lib/knowledgeSort";
 import { VERTICAL_LIST } from "@/lib/vectraDefaults";
 import {
   CanonicalNodeItem,
@@ -70,6 +76,9 @@ export default function LeftRailSnapView({
   onTriggerToast,
   getLensSummary,
 }: LeftRailSnapViewProps) {
+  const [sortMode, setSortMode] = useState<KnowledgeSortMode>("ranked");
+  const sortedNodes = useMemo(() => sortKnowledgeNodes(nodes, sortMode), [nodes, sortMode]);
+
   return (
     <aside
       id="left-rail-snap-view"
@@ -159,56 +168,66 @@ export default function LeftRailSnapView({
         </div>
       </section>
 
-      {/* 2. Ranked Topics Feed */}
+      {/* 2. Ranked / Latest Topics Feed */}
       <section className="bg-[#101722] border border-slate-800 rounded-md p-2.5 flex-1 min-h-[260px] max-h-[440px] lg:min-h-0 lg:max-h-none flex flex-col">
-        <div className="flex items-center justify-between mb-2 shrink-0">
-          <span className="text-[11px] font-semibold text-slate-200">
+        <div className="flex items-center justify-between gap-2 mb-2 shrink-0">
+          <span className="text-[11px] font-semibold text-slate-200 truncate">
             {contextQuery.trim()
-              ? `Matching Topics (${nodes.length})`
-              : `Ranked Topics • ${LENS_READABLE[variantLens]}`}
+              ? `Matching Topics (${sortedNodes.length})`
+              : `${sortMode === "latest" ? "Latest" : "Ranked"} • ${LENS_READABLE[variantLens]}`}
           </span>
-          <span className="text-[10px] text-slate-500">By Score</span>
+          <div className="flex items-center bg-[#090D14] p-0.5 rounded border border-slate-800 shrink-0">
+            <button
+              id="sort-mode-ranked-btn"
+              type="button"
+              onClick={() => setSortMode("ranked")}
+              className={`px-1.5 py-0.5 rounded text-[10px] font-medium transition ${
+                sortMode === "ranked" ? "bg-sky-500/20 text-sky-200 font-semibold" : "text-slate-400 hover:text-slate-200"
+              }`}
+            >Ranked</button>
+            <button
+              id="sort-mode-latest-btn"
+              type="button"
+              onClick={() => setSortMode("latest")}
+              className={`px-1.5 py-0.5 rounded text-[10px] font-medium transition ${
+                sortMode === "latest" ? "bg-emerald-500/20 text-emerald-200 font-semibold" : "text-slate-400 hover:text-slate-200"
+              }`}
+            >Latest</button>
+          </div>
         </div>
 
         <div className="flex-1 overflow-y-auto space-y-2 pr-1">
-          {nodes.length === 0 ? (
+          {sortedNodes.length === 0 ? (
             <div className="p-3 rounded bg-[#090D14] border border-slate-800 text-xs text-slate-400">
               No topics match “{contextQuery}” in {activeVertical}.
             </div>
           ) : (
-            nodes.map((node) => {
+            sortedNodes.map((node) => {
               const isSel = selectedNode?.id === node.id;
               const match = nodeMatchMap[node.id];
               const showQueryMatch = contextQuery.trim().length > 0 && match?.primarySnippet;
+              const freshness = formatRelativeFreshness(getLatestSourceTimestamp(node));
               return (
                 <div
                   key={node.id}
                   id={`snap-node-card-${node.slug}`}
                   onClick={() => onSelectNode(node.id)}
                   className={`p-2.5 rounded-md border cursor-pointer transition space-y-1.5 ${
-                    isSel
-                      ? "bg-sky-950/40 border-sky-400/70"
-                      : "bg-[#090D14] border-slate-800/90 hover:border-slate-700"
+                    isSel ? "bg-sky-950/40 border-sky-400/70" : "bg-[#090D14] border-slate-800/90 hover:border-slate-700"
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <span className="text-[12.5px] font-semibold text-slate-100 leading-snug">
-                      {node.title}
-                    </span>
+                    <span className="text-[12.5px] font-semibold text-slate-100 leading-snug">{node.title}</span>
                     <span
                       className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/25 shrink-0"
                       title="Composite Signal Score"
-                    >
-                      {Math.round(node.composite_score)}
-                    </span>
+                    >{Math.round(node.composite_score)}</span>
                   </div>
 
                   <p className="text-[11.5px] text-slate-300 line-clamp-2 leading-relaxed">
                     {showQueryMatch ? (
                       <>
-                        <strong className="text-[10.5px] text-emerald-400 mr-1">
-                          {match.primarySnippet!.facet}:
-                        </strong>
+                        <strong className="text-[10.5px] text-emerald-400 mr-1">{match.primarySnippet!.facet}:</strong>
                         {match.primarySnippet!.excerpt}
                       </>
                     ) : (
@@ -216,10 +235,21 @@ export default function LeftRailSnapView({
                     )}
                   </p>
 
-                  <div className="flex items-center justify-between gap-1 pt-0.5">
-                    <span className="text-[10px] text-slate-400 truncate">
-                      {node.industry_verticals[0] || "Enterprise AI"}
-                    </span>
+                  <div className="flex items-center justify-between gap-1.5 pt-0.5">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-[10px] text-slate-400 truncate">
+                        {node.industry_verticals[0] || "Enterprise AI"}
+                      </span>
+                      {freshness && (
+                        <span
+                          className="inline-flex items-center gap-0.5 text-[10px] font-mono text-slate-500 shrink-0"
+                          title="Latest verified citation timestamp"
+                        >
+                          <Clock className="w-2.5 h-2.5" />
+                          <span>{freshness}</span>
+                        </span>
+                      )}
+                    </div>
                     <button
                       type="button"
                       onClick={(e) => {
