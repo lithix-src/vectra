@@ -29,7 +29,8 @@
 | [`mcp_jsonrpc.py`](./mcp_jsonrpc.py) | `dispatch_mcp_jsonrpc` | JSON-RPC 2.0 protocol handler (`initialize`, `tools/list`, `tools/call`, `resources/list`, `resources/read`, `prompts/list`). |
 | [`mcp_gateway.py`](./mcp_gateway.py) | `MCPZeroTrustGateway` | Policy-enforced MCP broker blocking `stdio_unproxied`, `FORBIDDEN_MCP_TARGETS`, and unmediated DB access with persistent audit log. |
 | [`mcp_tools.py`](./mcp_tools.py) | `mcp_gateway` + 9 `_mcp_tool_*` handlers | Binds RLS-scoped graph, citation, note, Cypher, embedding, collector, and manifest handlers. |
-| [`routes_ingest_auth.py`](./routes_ingest_auth.py) | `router`, collector, integration, PKCE & webhook routes | KMS Vault metadata, persistent X OAuth 2.0 PKCE state, dynamic `intel+<user>@` newsletter webhook, custom signal ingest & collector schedules. |
+| [`routes_ingest_auth.py`](./routes_ingest_auth.py) | `router`, collector, integration, PKCE & webhook routes | KMS Vault metadata, per-tenant HKDF credential rotation, live/simulated X OAuth 2.0 PKCE (`X_CLIENT_ID`, `X_CLIENT_SECRET`, `X_REDIRECT_URI`), dynamic `intel+<user>@` newsletter webhook, custom signal ingest & collector schedules. |
+| [`routes_search.py`](./routes_search.py) | `router`, `search_knowledge_base`, `get_knowledge_timeline` | RLS-scoped hybrid semantic (`1536-d` cosine + lexical) Knowledge Base search and chronological (`published_at` DESC) citation timeline. |
 | [`routes_copilot_deliverables.py`](./routes_copilot_deliverables.py) | `router`, `query_subgraph_copilot`, `export_pptx_deck`, `export_executive_brief` | MCP-mediated Subgraph Co-Pilot RAG, persistent Boardroom sessions, `.pptx` & `.md` deliverable generators. |
 | [`pptx_generator.py`](./pptx_generator.py) | `build_subgraph_pptx()` | 5-slide 16:9 dark executive presentation builder (`python-pptx`). |
 
@@ -43,9 +44,10 @@
 | `POST` | `/api/auth/token` | Mint HMAC-SHA256 signed tenant Bearer tokens (open in `dev` mode; requires `VECTRA_AUTH_SECRET` in `strict` mode). |
 | `GET` / `POST` | `/api/llm/status` • `/api/llm/config` • `/api/llm/embed` | Probe local LLM daemon, switch local runtime/model (`HTTP 400` on commercial cloud hosts/models), or compute `1536-d` embeddings. |
 | `GET` / `POST` | `/api/mcp/status` • `/api/mcp/policy` • `/api/mcp/servers` • `/api/mcp/rpc` | Inspect/configure Zero-Trust MCP Gateway (with persistent audit log) and execute JSON-RPC 2.0 tool/resource calls. |
-| `GET` | `/api/graph` • `/api/graph/cypher` | Fetch RLS-scoped Canonical Graph (`?vertical=`) or sanitized 3-tier RLS Apache AGE openCypher SQL. |
+| `GET` | `/api/graph` • `/api/graph/cypher` | Fetch RLS-scoped Canonical Graph (`?vertical=`) or sanitized 3-tier RLS Apache AGE openCypher SQL (`?execute=true` optional live AGE execution). |
+| `GET` | `/api/knowledge/search` • `/api/knowledge/timeline` | RLS-scoped hybrid semantic + lexical search (`?q=&vertical=&limit=8`) and chronological latest citation timeline (`?vertical=&limit=20`). |
 | `PATCH` / `PUT` / `POST` | `/api/nodes/{id}/weight` • `/api/nodes/{id}/note` • `/api/edges` | Adjust Consultant Weight (`0.5x–5.0x`), sync Obsidian `[[Wikilink]]` notes, or create manual edges. |
-| `GET` / `POST` | `/api/integrations` • `/api/integrations/{provider}/refresh` • `/api/auth/x/*` | Inspect masked `AES-256-GCM` envelopes, rotate tokens in worker memory, or run X OAuth 2.0 PKCE. |
+| `GET` / `POST` | `/api/integrations` • `/api/integrations/{provider}/refresh` • `/api/auth/x/*` | Inspect masked `AES-256-GCM` envelopes, rotate credentials with per-tenant HKDF-SHA256 KEKs, or run live/simulated X OAuth 2.0 PKCE (`oauth_mode`). |
 | `GET` / `POST` | `/api/collectors/packs` • `/api/collectors/schedule` • `/api/collectors/run` | Inspect curated collector packs, configure persisted polling intervals (`5m–1440m`), and trigger immediate runs. |
 | `POST` | `/api/webhooks/inbound-email` • `/api/signals/ingest` | Cluster forwarded paid newsletters (`intel+<user>@ingest.vectra.ai`) or custom field signals (`cosine > 0.84`). |
 | `POST` / `GET` | `/api/copilot/query` • `/api/present/session` • `/api/present/{id}` • `/api/export/pptx` • `/api/export/brief` | Run MCP-mediated Subgraph Co-Pilot RAG, launch persisted Boardroom Mode, or download `.pptx` / `.md` deliverables. |

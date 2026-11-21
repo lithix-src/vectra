@@ -18,7 +18,7 @@
 | File | Key Symbols | Responsibility |
 | :--- | :--- | :--- |
 | [`worker.py`](./worker.py) | `MultiTierIngestionWorkflow`, `ScheduledCollectorWorkflow`, `register_temporal_schedules`, `refresh_x_oauth2_tokens_activity`, `cluster_and_attach_source_activity`, `collect_public_enterprise_feeds_activity`, `run_collector_pack_activity` | Temporal worker fleet (`vectra-intelligence-queue`), worker-only `AES-256-GCM` KMS decryption, live local-embedding clustering, and durable schedule registration. |
-| [`tasks.py`](./tasks.py) | `CURATED_COLLECTOR_PACKS`, `parse_rss_or_atom_xml`, `run_collector_pack`, `get_collector_schedule_status`, `configure_collector_schedule` | Curated + live HTTP RSS 2.0 / Atom / SEC EDGAR feed parser (`SEC_EDGAR_USER_AGENT`) and persistent worker polling registry. |
+| [`tasks.py`](./tasks.py) | `CURATED_COLLECTOR_PACKS`, `_strip_html`, `parse_rss_or_atom_xml`, `run_collector_pack`, `get_collector_schedule_status`, `configure_collector_schedule` | Curated + live HTTP RSS 2.0 / Atom / SEC EDGAR feed parser (`SEC_EDGAR_USER_AGENT`) with HTML/entity sanitization (`_strip_html`) and persistent worker polling registry. |
 
 - **Strict KMS Decryption Boundary**: `user_integrations` credentials sealed by [`KMSEnvelopeVault`](../../packages/db/vectra_db/vault.py) are decrypted **only** inside worker memory (`decrypt_in_worker_memory()`).
 - **Dual Execution Mode**: Both `MultiTierIngestionWorkflow.run()` and `ScheduledCollectorWorkflow.run()` use `workflow.execute_activity(...)` inside a live Temporal server sandbox and fall back cleanly to direct async execution in containerless runs.
@@ -35,6 +35,7 @@
 | `refresh_x_oauth2_tokens_activity` | [`worker.py`](./worker.py) | Decrypts `x_oauth2` tokens in memory, rotates access tokens, and re-seals the `AES-256-GCM` envelope. |
 | `cluster_and_attach_source_activity` | [`worker.py`](./worker.py) | Embeds incoming signals (`1536-d` via live local `embed_text_local_1536` with deterministic fallback), clusters at `cosine >= 0.84`, and idempotently upserts `NodeSource` citations. |
 | `run_collector_pack` | [`tasks.py`](./tasks.py) | Runs one or all collector packs (`allow_live_http` optional) with deterministic curated fallback and persists run timestamps. |
+| `parse_rss_or_atom_xml` / `_strip_html` | [`tasks.py`](./tasks.py) | Parses RSS 2.0 / Atom XML and strips HTML tags, scripts/styles, and `&amp;`/`&nbsp;` entities into plain English quotes. |
 | `configure_collector_schedule` | [`tasks.py`](./tasks.py) | Updates and persists polling intervals (`5–1440` minutes) and `enabled` flags via [`VectraStateStore`](../../apps/api/state_store.py) / compact JSON fallback. |
 
 ---
