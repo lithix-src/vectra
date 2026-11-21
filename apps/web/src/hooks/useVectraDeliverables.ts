@@ -52,7 +52,9 @@ export function useVectraDeliverables({
   const [pptxDownloading, setPptxDownloading] = useState<boolean>(false);
   const [briefDownloading, setBriefDownloading] = useState<boolean>(false);
 
-  const handleRunCopilotQuery = async () => {
+  const handleRunCopilotQuery = async (questionOverride?: string) => {
+    const activeQuestion = (questionOverride ?? copilotQuestion).trim();
+    if (!activeQuestion) return;
     setCopilotLoading(true);
     try {
       const sourcePool = visibleNodes.length > 0 ? visibleNodes : nodes;
@@ -64,17 +66,17 @@ export function useVectraDeliverables({
         method: "POST",
         json: {
           node_ids: targetIds,
-          question: copilotQuestion,
+          question: activeQuestion,
           variant_lens: variantLens,
           industry_vertical: activeVertical,
         },
       });
       setCopilotResponse(data);
       triggerToast(
-        `Subgraph Co-Pilot synthesized ${data.subgraph_node_count} nodes & ${data.citations_used.length} citations`
+        `Agent brief ready: ${data.subgraph_node_count} topics & ${data.citations_used.length} verified sources`
       );
     } catch (err) {
-      triggerToast(`Co-Pilot synthesis failed: ${getErrorMessage(err)}`);
+      triggerToast(`Agent synthesis failed: ${getErrorMessage(err)}`);
     } finally {
       setCopilotLoading(false);
     }

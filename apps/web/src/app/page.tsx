@@ -2,6 +2,7 @@
 
 import React from "react";
 import { Sparkles } from "lucide-react";
+import AgenticWorkflowBar from "@/components/AgenticWorkflowBar";
 import CenterWorkspacePane from "@/components/CenterWorkspacePane";
 import LeftRailSnapView from "@/components/LeftRailSnapView";
 import RightRailInspector from "@/components/RightRailInspector";
@@ -14,6 +15,17 @@ import { CanonicalNodeItem } from "@/types/vectra";
 
 export default function VectraAdvisoryWorkspace() {
   const ws = useVectraWorkspace();
+
+  const scopedNodes =
+    ws.lassoNodeIds.length > 0
+      ? ws.nodes.filter((n) => ws.lassoNodeIds.includes(n.id))
+      : (ws.visibleNodes.length > 0 ? ws.visibleNodes : ws.nodes).slice(0, 4);
+
+  const handleAgentWorkflowRun = (questionOverride?: string) => {
+    ws.setRightTab("copilot");
+    if (questionOverride) ws.setCopilotQuestion(questionOverride);
+    ws.handleRunCopilotQuery(questionOverride);
+  };
 
   const getLensSummary = (node: CanonicalNodeItem | null) => {
     if (!node) return "";
@@ -61,7 +73,7 @@ export default function VectraAdvisoryWorkspace() {
         </div>
       )}
 
-      <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 lg:min-h-[max(calc(100vh-3.5rem),700px)] lg:h-[max(calc(100vh-3.5rem),700px)]">
+      <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 lg:min-h-[max(calc(100vh-10.5rem),640px)] lg:h-[max(calc(100vh-10.5rem),640px)]">
         <LeftRailSnapView
           nodes={ws.visibleNodes}
           totalNodeCount={ws.nodes.length}
@@ -143,32 +155,44 @@ export default function VectraAdvisoryWorkspace() {
           relationFilter={ws.relationFilter}
           lassoNodeIds={ws.lassoNodeIds}
           weightSliderValue={ws.weightSliderValue}
-          llmStatus={ws.llmStatus}
-          copilotQuestion={ws.copilotQuestion}
           copilotLoading={ws.copilotLoading}
           copilotResponse={ws.copilotResponse}
           pptxDownloading={ws.pptxDownloading}
           briefDownloading={ws.briefDownloading}
           onSelectNode={ws.setSelectedNodeId}
           onSetRightTab={ws.setRightTab}
-          onSetCopilotQuestion={ws.setCopilotQuestion}
           onWeightCommit={ws.handleWeightCommit}
           onSaveNote={ws.handleSaveNoteAndSyncWikilinks}
           onScopeNeighborhood={ws.handleScopeNeighborhood}
           onToggleLassoNode={ws.handleToggleLassoNode}
           onCreateTypedEdge={ws.handleCreateEdgeBetween}
-          onQuickLassoSubgraph={ws.handleQuickLassoSubgraph}
-          onOpenLLMModal={() => {
-            ws.fetchLocalLLMStatus();
-            ws.setLLMModalOpen(true);
-          }}
           onOpenCypherModal={ws.handleOpenCypherModal}
-          onRunCopilotQuery={ws.handleRunCopilotQuery}
+          onRunPresetQuestion={handleAgentWorkflowRun}
           onDownloadPptx={ws.handleDownloadPptx}
           onDownloadBriefMarkdown={ws.handleDownloadBriefMarkdown}
           getLensSummary={getLensSummary}
         />
       </div>
+
+      <AgenticWorkflowBar
+        scopedNodes={scopedNodes}
+        selectedNode={ws.selectedNode}
+        lassoNodeIds={ws.lassoNodeIds}
+        variantLens={ws.variantLens}
+        llmStatus={ws.llmStatus}
+        copilotQuestion={ws.copilotQuestion}
+        copilotLoading={ws.copilotLoading}
+        onSetCopilotQuestion={ws.setCopilotQuestion}
+        onRunAgentQuery={handleAgentWorkflowRun}
+        onToggleLassoNode={ws.handleToggleLassoNode}
+        onQuickLassoSubgraph={ws.handleQuickLassoSubgraph}
+        onSelectNode={ws.setSelectedNodeId}
+        onOpenIngestModal={() => ws.setIngestModalOpen(true)}
+        onOpenLLMModal={() => {
+          ws.fetchLocalLLMStatus();
+          ws.setLLMModalOpen(true);
+        }}
+      />
 
       <IngestAndCypherModals
         ingestModalOpen={ws.ingestModalOpen}

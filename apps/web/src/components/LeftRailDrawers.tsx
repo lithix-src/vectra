@@ -59,11 +59,11 @@ export default function LeftRailDrawers({
           onClick={() => setHeatmapOpen((v) => !v)}
           className="w-full flex items-center justify-between text-left"
         >
-          <span className="text-[10px] font-mono uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+          <span className="text-[11px] font-medium text-slate-400 flex items-center gap-1.5">
             {heatmapOpen ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
-            <Activity className="w-3 h-3 text-emerald-400" /> Pulse Heatmap (Velocity × ROI)
+            <Activity className="w-3 h-3 text-emerald-400" /> Market Pulse (Adoption × ROI)
           </span>
-          <span className="text-[10px] font-mono text-emerald-400">{nodes.length} Plotted</span>
+          <span className="text-[10px] text-slate-500">{nodes.length} topics</span>
         </button>
         {heatmapOpen && (
           <div className="relative w-full h-32 bg-[#090D14] border border-slate-800 rounded p-1.5 mt-2">
@@ -105,12 +105,12 @@ export default function LeftRailDrawers({
           onClick={() => setAuthDrawerOpen((v) => !v)}
           className="w-full flex items-center justify-between text-left"
         >
-          <span className="text-[10px] font-mono uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+          <span className="text-[11px] font-medium text-slate-400 flex items-center gap-1.5">
             {authDrawerOpen ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
-            <KeyRound className="w-3 h-3" /> KMS Vault & Ingest Ops
+            <KeyRound className="w-3 h-3 text-slate-400" /> Connected Sources & Sync
           </span>
-          <span className="text-[10px] font-mono text-slate-400">
-            {expiringCount > 0 ? `${expiringCount} Expiring` : `${integrations.length} Healthy`}
+          <span className="text-[10px] text-slate-500">
+            {expiringCount > 0 ? `${expiringCount} needs refresh` : `${integrations.length} active`}
           </span>
         </button>
 

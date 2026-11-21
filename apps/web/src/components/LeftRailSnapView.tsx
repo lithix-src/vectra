@@ -75,24 +75,24 @@ export default function LeftRailSnapView({
       id="left-rail-snap-view"
       className="col-span-1 lg:col-span-3 border-b lg:border-b-0 lg:border-r border-slate-800 bg-[#0D131F] flex flex-col min-h-0 lg:overflow-hidden p-2.5 gap-2.5"
     >
-      {/* 1. Search & Industry Filter */}
-      <section className="bg-[#101722] border border-slate-800 rounded-md p-2.5 shrink-0 space-y-2">
-        <div className="flex items-center justify-between text-[11px]">
-          <span className="font-semibold text-slate-200">Search & Filter Topics</span>
-          <span className="font-mono text-[10px] text-sky-400">
-            {nodes.length} of {totalNodeCount} shown
+      {/* 1. Knowledge Search & Sector Filter */}
+      <section className="bg-[#111927] border border-slate-800/90 rounded-lg p-3 shrink-0 space-y-2.5">
+        <div className="flex items-center justify-between text-xs">
+          <span className="font-semibold text-slate-100">Knowledge Library</span>
+          <span className="text-[11px] text-slate-400">
+            {nodes.length} of {totalNodeCount} topics
           </span>
         </div>
 
         <div className="relative flex items-center">
-          <Search className="w-3.5 h-3.5 text-sky-400 absolute left-2.5 pointer-events-none" />
+          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none" />
           <input
             id="target-context-expression-input"
             type="text"
             value={contextQuery}
             onChange={(e) => onChangeContextQuery(e.target.value)}
-            placeholder="Search topics, quotes, risks (e.g. SR 11-7)..."
-            className="w-full bg-[#090D14] border border-slate-700 focus:border-sky-400 rounded pl-8 pr-7 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none"
+            placeholder="Search topics, quotes, benchmarks..."
+            className="w-full bg-[#090D14] border border-slate-700/90 focus:border-sky-400 rounded-md pl-8 pr-7 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none"
           />
           {contextQuery && (
             <button
