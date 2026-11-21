@@ -10,7 +10,7 @@
 3. [Signed Tenant AuthN, Strict CORS & Persistent Runtime State](#3-signed-tenant-authn-strict-cors--persistent-runtime-state)
 4. [Sovereign Local LLM Policy & Zero-Trust MCP Mediation](#4-sovereign-local-llm-policy--zero-trust-mcp-mediation)
 5. [Sanitized 3-Tier RLS OpenCypher & `[[Wikilink]]` Edge Sync](#5-sanitized-3-tier-rls-opencypher--wikilink-edge-sync)
-6. [Running Locally (`uv`)](#6-running-locally-uv)
+6. [Running Locally (`mise` / `uv`)](#6-running-locally-mise--uv)
 
 ---
 
@@ -74,10 +74,12 @@
 
 ---
 
-## 6. Running Locally (`uv`)
+## 6. Running Locally (`mise` / `uv`)
 
 ```bash
+mise run api           # Standalone FastAPI (:8000)
+mise run start         # Full bootstrap DAG + concurrent API (:8000) & Web (:3000)
+# or directly via uv:
 uv run python scripts/vectra_cli.py api
-# or concurrent API + Next.js web:
 uv run python scripts/vectra_cli.py dev
 ```

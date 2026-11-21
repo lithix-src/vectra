@@ -10,7 +10,7 @@
 3. [Data Association Navigator & 1-Hop Graph Highlighting](#3-data-association-navigator--1-hop-graph-highlighting)
 4. [Interactive Modals & Enforced DOM Test-IDs](#4-interactive-modals--enforced-dom-test-ids)
 5. [Boardroom Mode & Dual-Window `BroadcastChannel` Sync](#5-boardroom-mode--dual-window-broadcastchannel-sync)
-6. [Frontend Commands (`pnpm` / `vectra_cli.py`)](#6-frontend-commands-pnpm--vectra_clipy)
+6. [Frontend Commands (`mise` / `pnpm` / `vectra_cli.py`)](#6-frontend-commands-mise--pnpm--vectra_clipy)
 
 ---
 
@@ -78,9 +78,12 @@ Launching `#launch-boardroom-mode-btn` opens `/present/[sessionId]`, where **Ope
 
 ---
 
-## 6. Frontend Commands (`pnpm` / `vectra_cli.py`)
+## 6. Frontend Commands (`mise` / `pnpm` / `vectra_cli.py`)
 
 ```bash
+mise run start         # Full bootstrap DAG + concurrent API (:8000) & Web (:3000)
+mise run lint:web      # Strict tsc --noEmit check
+# or directly via uv / pnpm:
 uv run python scripts/vectra_cli.py dev
 uv run python scripts/vectra_cli.py review
 ```

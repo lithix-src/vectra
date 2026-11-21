@@ -9,7 +9,7 @@
 2. [Workflows, Activities & Scheduler Reference](#2-workflows-activities--scheduler-reference)
 3. [Curated & Live Collector Packs (`tasks.py`)](#3-curated--live-collector-packs-taskspy)
 4. [Idempotent 14-Day Canonical Clustering (`cosine > 0.84`)](#4-idempotent-14-day-canonical-clustering-cosine--084)
-5. [Running Locally (`uv`)](#5-running-locally-uv)
+5. [Running Locally (`mise` / `uv`)](#5-running-locally-mise--uv)
 
 ---
 
@@ -55,8 +55,10 @@
 
 ---
 
-## 5. Running Locally (`uv`)
+## 5. Running Locally (`mise` / `uv`)
 
 ```bash
+mise run worker
+# or directly via uv:
 uv run python scripts/vectra_cli.py worker
 ```

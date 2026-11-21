@@ -15,12 +15,12 @@ COPY apps/api /app/apps/api
 COPY apps/workers /app/apps/workers
 COPY scripts /app/scripts
 
-# Provision .venv on latest managed CPython and install all workspace packages
+# Provision .venv on latest managed CPython and install all workspace packages + PG/Redis extras
 RUN uv venv --python-preference only-managed /app/.venv && \
     uv pip install --python /app/.venv/bin/python \
-      greenlet asyncpg \
-      -e /app/packages/db \
-      -e /app/apps/api \
+      greenlet \
+      -e "/app/packages/db[postgres]" \
+      -e "/app/apps/api[redis]" \
       -e /app/apps/workers
 
 ENV PATH="/app/.venv/bin:${PATH}"

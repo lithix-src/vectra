@@ -14,20 +14,21 @@ flowchart TD
     end
 
     subgraph Workers["/apps/workers — worker.py & tasks.py"]
-        TW["Temporal Worker Fleet & Collector Scheduler"]
-        KMS["AES-256-GCM KMS + HKDF-SHA256 (Worker-Only Decrypt)"]
-        Cluster["Idempotent Canonical Clustering (Cosine > 0.84, 14-Day Window)"]
+        TW["Temporal Worker Fleet & ScheduledCollectorWorkflow"]
+        KMS["AES-256-GCM KMS + Per-Tenant HKDF-SHA256 (Worker-Only Decrypt)"]
+        Cluster["Idempotent Canonical Clustering (Live Local Embed + Cosine > 0.84)"]
     end
 
-    subgraph Storage["/packages/db — PostgreSQL 17 + pgvector + Apache AGE + RLS"]
+    subgraph Storage["/packages/db — PG17 (Dockerfile.postgres: AGE + pgvector) + RLS"]
         PG[("PostgreSQL 17 (ENABLE + FORCE RLS) / SQLite Fallback")]
-        VEC["pgvector HNSW Index (VECTOR 1536)"]
+        VEC["EmbeddingVector(1536) (pgvector HNSW / SQLite JSON)"]
         AGE["Apache AGE Graph (3-Tier RLS OpenCypher)"]
+        STATE[("VectraStateStore (Redis / Compact JSON Fallback)")]
     end
 
     subgraph MCP["/apps/api/mcp_*.py — Zero-Trust MCP Gateway & Broker"]
         MCPG["MCPZeroTrustGateway (JSON-RPC 2.0 /api/mcp/rpc, 4 Servers, 9 Tools)"]
-        ENV["HMAC-Signed MCPMediatedEnvelope + KMS/Token Redaction"]
+        ENV["HMAC-Signed MCPMediatedEnvelope + KMS/Token Redaction + Persistent Audit"]
     end
 
     subgraph LocalLLM["/apps/api/llm_*.py — Sovereign Local LLM Runtime (0% Commercial Cloud)"]
@@ -35,7 +36,8 @@ flowchart TD
         LITELLM["LiteLLM Local Proxy / vLLM / llama.cpp / LM Studio"]
     end
 
-    subgraph API["/apps/api — Modular FastAPI Routers & Services"]
+    subgraph API["/apps/api — Modular FastAPI Routers, AuthN & Services"]
+        AUTH["auth.py (HMAC-SHA256 Tenant Auth dev|strict + CORS Allowlist)"]
         FAPI["main.py + routes_ingest_auth.py + routes_copilot_deliverables.py"]
         RAG["Subgraph Co-Pilot (MCP-Mediated Structured JSON RAG)"]
         PPTX["pptx_generator.py (.pptx) & Executive Brief (.md)"]
@@ -43,7 +45,7 @@ flowchart TD
 
     subgraph Web["/apps/web/src — Modular Next.js 15 + React 19 (3-Pane OS)"]
         Panes["WorkspaceHeader + LeftRailSnapView + CenterWorkspacePane + RightRailInspector"]
-        Modals["Modals: MCP Gateway, Local LLM, Collector Scheduler, + Ingest Signal, Cypher/Math"]
+        Modals["Modals: MCP Gateway, Local LLM, Collector Scheduler, IngestSignal, CypherMath"]
         Present["/present/[sessionId] Dual-Window BroadcastChannel Boardroom Mode"]
     end
 
@@ -54,13 +56,15 @@ flowchart TD
     PG --- VEC
     PG --- AGE
     FAPI <--> PG
+    FAPI <--> STATE
+    AUTH --> FAPI
     FAPI --> MCPG <--> PG
     MCPG --> ENV --> RAG
     RAG <--> OLLAMA
     RAG <--> LITELLM
     FAPI --> PPTX
-    Panes <--> FAPI
-    Modals <--> FAPI
+    Panes <--> AUTH
+    Modals <--> AUTH
     Panes --> Present
 ```
 
@@ -73,7 +77,7 @@ Full DDL and RLS policies live in [`packages/db/sql/init_extensions_and_rls.sql`
 ```mermaid
 erDiagram
     USER_INTEGRATIONS {
-        uuid id PK
+        varchar64 id PK
         string owner_user_id
         string owner_org_id
         string provider "x_oauth2 | inbound_email | substack_session | github"
@@ -87,7 +91,7 @@ erDiagram
     }
 
     CANONICAL_NODES {
-        uuid id PK
+        varchar64 id PK
         string slug UK
         string title
         text summary_executive
@@ -101,12 +105,12 @@ erDiagram
         float base_signal_score
         float consultant_weight "0.5x to 5.0x"
         string visibility "global | org_private | user_private"
-        vector_1536 embedding
+        vector_1536 embedding "EmbeddingVector(1536): pgvector on PG, JSON on SQLite"
     }
 
     NODE_SOURCES {
-        uuid id PK
-        uuid node_id FK
+        varchar64 id PK
+        varchar64 node_id FK
         string source_type
         string source_name
         int authority_tier "1 | 2 | 3"
@@ -119,9 +123,9 @@ erDiagram
     }
 
     ASSOCIATIVE_EDGES {
-        uuid id PK
-        uuid source_node_id FK
-        uuid target_node_id FK
+        varchar64 id PK
+        varchar64 source_node_id FK
+        varchar64 target_node_id FK
         string relation_type "ENABLES | CONFLICTS_WITH | REGULATES | CASE_STUDY_OF | REPLACES"
         float weight "0.5 to 5.0"
         boolean is_user_created
@@ -129,8 +133,8 @@ erDiagram
     }
 
     CONSULTANT_NOTES {
-        uuid id PK
-        uuid node_id FK
+        varchar64 id PK
+        varchar64 node_id FK
         string owner_user_id
         text markdown_content
         string[] extracted_wikilinks
@@ -144,13 +148,15 @@ erDiagram
 
 ---
 
-## 3. Multi-Tenant Row-Level Security (RLS) & KMS Envelope Vault
+## 3. Multi-Tenant Row-Level Security (RLS), AuthN & KMS Envelope Vault
 
 1. **PostgreSQL 17 `ENABLE` + `FORCE ROW LEVEL SECURITY` ([`init_extensions_and_rls.sql`](./packages/db/sql/init_extensions_and_rls.sql))**:
    - Scoped per transaction via `app.current_user_id` and `app.current_org_id` in [`session.py`](./packages/db/vectra_db/session.py), mirrored by `rls_visibility_filter()` on SQLite fallback.
    - Allows `user_private` (`[Subscriber Licensed]`) sources to attach onto shared `global` Canonical Nodes without cross-tenant leakage.
-2. **AES-256-GCM Envelope Vault & HKDF ([`vault.py`](./packages/db/vectra_db/vault.py) & [`security.py`](./packages/db/vectra_db/security.py))**:
-   - Per-record 256-bit DEKs wrapped under `VECTRA_KMS_MASTER_KEY` + deterministic per-tenant `HKDF-SHA256` key derivation (`derive_tenant_kek_hkdf()`).
+2. **Signed Tenant AuthN & CORS Allowlist ([`auth.py`](./apps/api/auth.py))**:
+   - Verifies HMAC-SHA256 Bearer tokens (`VECTRA_AUTH_MODE=strict` enforces `HTTP 401` on missing/unsigned requests; `dev` falls back to query params) and restricts CORS to `VECTRA_ALLOWED_ORIGINS`.
+3. **AES-256-GCM Envelope Vault & Per-Tenant HKDF ([`vault.py`](./packages/db/vectra_db/vault.py) & [`security.py`](./packages/db/vectra_db/security.py))**:
+   - Per-record 256-bit DEKs wrapped under per-tenant `HKDF-SHA256` KEKs (`KMSEnvelopeVault(tenant_id=...)` -> `derive_tenant_kek_hkdf()`), with backward-compatible master-key fallback.
    - Decrypted **only** inside worker memory (`decrypt_in_worker_memory()`).
 
 ---

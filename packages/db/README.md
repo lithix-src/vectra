@@ -10,7 +10,7 @@
 3. [Multi-Tenant Row-Level Security (RLS) Isolation](#3-multi-tenant-row-level-security-rls-isolation)
 4. [AES-256-GCM KMS Envelope Vault & Per-Tenant HKDF-SHA256](#4-aes-256-gcm-kms-envelope-vault--per-tenant-hkdf-sha256)
 5. [Canonical Embedding, Cosine Clustering & Composite Score Math](#5-canonical-embedding-cosine-clustering--composite-score-math)
-6. [Verification Commands (`uv`)](#6-verification-commands-uv)
+6. [Verification Commands (`mise` / `uv`)](#6-verification-commands-mise--uv)
 
 ---
 
@@ -69,9 +69,12 @@ $$\text{Composite\_Score}(i) = \operatorname{round}\!\left(\left(0.35 \cdot B_i 
 
 ---
 
-## 6. Verification Commands (`uv`)
+## 6. Verification Commands (`mise` / `uv`)
 
 ```bash
+mise run verify && mise run test
+# or directly via uv:
 uv run python scripts/vectra_cli.py verify
+uv run python scripts/vectra_cli.py test
 uv run python scripts/vectra_cli.py review
 ```

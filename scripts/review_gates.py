@@ -11,8 +11,10 @@ Enforces VECTRA's mandatory development attributes before every commit:
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 from typing import Callable, List
+from urllib.parse import unquote
 
 TARGET_LOC_BUDGET = 350
 MAX_LOC_HARD_LIMIT = int(TARGET_LOC_BUDGET * 1.20)  # 420 lines (350 + 20%)
@@ -172,9 +174,23 @@ def run_review_gates(
             "forbidden in VECTRA. Use 100% local pre-commit verification (`vectra_cli.py review`)."
         )
         return 1
+
+    broken_links: List[str] = []
+    for md_path in _iter_authored_files(root_dir):
+        if md_path.suffix.lower() != ".md":
+            continue
+        md_text = md_path.read_text(encoding="utf-8")
+        for match in re.finditer(r"\[[^\]]+\]\((\./[^)#]+|\.\./[^)#]+)\)", md_text):
+            rel_target = unquote(match.group(1))
+            if not (md_path.parent / rel_target).resolve().exists():
+                broken_links.append(f"  - {md_path.relative_to(root_dir).as_posix()} -> {match.group(1)}")
+    if broken_links:
+        print("[FAIL] Gate 1: Broken relative Markdown links detected:\n" + "\n".join(broken_links))
+        return 1
+
     print(
         f"[PASS] Gate 1: All {len(required_readmes)} package READMEs (with ToC), AGENTS.md, "
-        "and Zero GitHub Actions policy verified."
+        "relative Markdown links, and Zero GitHub Actions policy verified."
     )
 
     # Gate 2: Modular File-Size Budget Audit (<= 350 + 20% = 420 lines)
@@ -222,7 +238,7 @@ def run_review_gates(
 
     tsc_bin = root_dir / "apps" / "web" / "node_modules" / ".bin" / ("tsc.cmd" if os.name == "nt" else "tsc")
     if tsc_bin.exists():
-        rc = run_cmd([str(tsc_bin), "--noEmit"], root_dir / "apps" / "web")
+        rc = run_cmd([str(tsc_bin), "--noEmit", "--noUnusedLocals"], root_dir / "apps" / "web")
         if rc != 0:
             return rc
     print(f"[PASS] Gate 5: All {len(REQUIRED_UI_DOM_IDS)} UI Component test IDs & Next.js 15 TypeScript contracts verified.")
