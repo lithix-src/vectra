@@ -14,11 +14,13 @@ from .scoring import (
     deterministic_embedding_1536,
     extract_wikilinks,
 )
+from .pg_queries import execute_age_subgraph_query, find_similar_canonical_nodes
 from .seed import seed_database
 from .session import (
     TenantContext,
     get_engine,
     init_db_schema,
+    reset_engine,
     rls_visibility_filter,
     tenant_session,
 )
@@ -38,10 +40,13 @@ __all__ = [
     "cosine_similarity",
     "deterministic_embedding_1536",
     "extract_wikilinks",
+    "execute_age_subgraph_query",
+    "find_similar_canonical_nodes",
     "seed_database",
     "TenantContext",
     "get_engine",
     "init_db_schema",
+    "reset_engine",
     "rls_visibility_filter",
     "tenant_session",
     "EncryptedEnvelope",

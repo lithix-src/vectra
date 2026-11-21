@@ -15,6 +15,7 @@ from vectra_db import (
     NodeSource,
     TenantContext,
     compute_composite_score,
+    execute_age_subgraph_query,
     extract_wikilinks,
     rls_visibility_filter,
     tenant_session,
@@ -54,6 +55,31 @@ def build_safe_cypher_query(
         "$$) AS (source_slug agtype, relation agtype, weight agtype, target_slug agtype);"
     )
     return {"graph_name": "vectra_knowledge_graph", "open_cypher_sql": cypher}
+
+
+async def execute_safe_cypher_query(
+    vertical: str = "All Verticals",
+    tenant_user_id: str = "erik",
+    tenant_org_id: str = "vectra-advisory",
+) -> Dict[str, Any]:
+    """Build and execute an injection-safe, RLS-scoped Apache AGE openCypher query with SQLite fallback."""
+    query_spec = build_safe_cypher_query(
+        vertical=vertical,
+        tenant_user_id=tenant_user_id,
+        tenant_org_id=tenant_org_id,
+    )
+    tenant = TenantContext(user_id=tenant_user_id, org_id=tenant_org_id)
+    async with tenant_session(tenant) as session:
+        exec_result = await execute_age_subgraph_query(
+            session,
+            query_spec["open_cypher_sql"],
+            graph_name=query_spec["graph_name"],
+        )
+    return {
+        **query_spec,
+        "tenant": {"user_id": tenant.user_id, "org_id": tenant.org_id},
+        **exec_result,
+    }
 
 
 async def build_rls_graph_payload(

@@ -20,7 +20,7 @@ from sqlalchemy import select
 from vectra_db import (
     CLUSTER_COSINE_THRESHOLD, EMBEDDING_DIM, CanonicalNode, EncryptedEnvelope,
     KMSEnvelopeVault, NodeSource, TenantContext, UserIntegration,
-    cosine_similarity, deterministic_embedding_1536, rls_visibility_filter, tenant_session,
+    deterministic_embedding_1536, find_similar_canonical_nodes, tenant_session,
 )
 
 try:
@@ -108,25 +108,21 @@ async def cluster_and_attach_source_activity(item: IngestItemPayload) -> Dict[st
 
     tenant = TenantContext(user_id=item.owner_user_id, org_id=item.owner_org_id)
     async with tenant_session(tenant) as session:
-        stmt = select(CanonicalNode).where(
-            CanonicalNode.created_at >= cutoff,
-            rls_visibility_filter(CanonicalNode, tenant),
+        similar_matches = await find_similar_canonical_nodes(
+            session,
+            tenant,
+            item_embedding,
+            cutoff=cutoff,
+            limit=25,
         )
-        active_nodes = (await session.execute(stmt)).scalars().all()
-
-        best_node: CanonicalNode | None = None
-        best_sim = -1.0
-        for node in active_nodes:
-            sim = cosine_similarity(item_embedding, node.embedding or [])
-            if sim > best_sim:
-                best_sim, best_node = sim, node
+        best_node, best_sim = similar_matches[0] if similar_matches else (None, -1.0)
 
         matched_existing = False
         if best_node is not None and best_sim >= CLUSTER_COSINE_THRESHOLD:
             target_node, matched_existing = best_node, True
         else:
             item_tokens = {w for w in re.findall(r"[a-z0-9]+", item.title.lower()) if len(w) >= 4}
-            for node in active_nodes:
+            for node, _ in similar_matches:
                 node_tokens = {w for w in re.findall(r"[a-z0-9]+", node.title.lower()) if len(w) >= 4}
                 if len(item_tokens & node_tokens) >= 2:
                     target_node, best_sim, matched_existing = node, max(best_sim, 0.87), True
