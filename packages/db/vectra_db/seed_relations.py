@@ -84,11 +84,22 @@ def get_integrations_seed(now: datetime) -> List[Dict[str, Any]]:
             "last_synced_at": now - timedelta(minutes=6),
             "payload": {
                 "pat_token": "ghp_vectra_enterprise_velocity_tracker",
-                "tracked_repos": ["vllm-project/vllm", "modelcontextprotocol/servers", "langchain-ai/langgraph"],
+                "tracked_repos": [
+                    "vllm-project/vllm",
+                    "sgl-project/sglang",
+                    "ai-dynamo/dynamo",
+                    "modelcontextprotocol/specification",
+                    "timescale/pgvectorscale",
+                ],
             },
             "metadata_json": {
-                "tracked_repos": ["vllm-project/vllm", "modelcontextprotocol/servers", "sgl-project/sglang"],
-                "enterprise_pr_velocity": "+44% MoM",
+                "tracked_repos": [
+                    "vllm-project/vllm",
+                    "sgl-project/sglang",
+                    "ai-dynamo/dynamo",
+                    "modelcontextprotocol/specification",
+                ],
+                "enterprise_pr_velocity": "+52% MoM",
             },
         },
     ]
@@ -205,12 +216,13 @@ NOTES_SEED_DATA: List[Dict[str, Any]] = [
         "visibility": "user_private",
         "markdown_content": (
             "### Erik's Advisory Field Note — Tier-1 Bank Architecture Review\n"
-            "- **Boardroom Takeaway:** Emphasize to the Audit Committee that autonomous swarms failed in Q2; "
-            "production ROI ($140M+) comes strictly from bounded Temporal state graphs.\n"
-            "- **Architecture Dependency:** Latency SLA (<190ms p99) depends directly on "
-            "[[Disaggregated Prefill/Decode & KV-Cache Routing at Scale]] and hybrid entity resolution via "
+            "- **Boardroom Takeaway:** Only 6–7% of enterprises derive >5% EBIT from AI (McKinsey/Stanford AI Index); "
+            "Financial Services leads (~78% ROI confidence) by constraining workflows to deterministic Temporal state graphs.\n"
+            "- **Architecture Dependency:** Low-latency verifier guardrails depend directly on "
+            "[[Disaggregated Prefill/Decode & KV-Cache Routing at Scale]] (NVIDIA Dynamo / SGLang / vLLM) and "
             "[[Consolidated PostgreSQL 17 (pgvector + Apache AGE) Replacing Standalone Vector/Graph DBs]].\n"
-            "- **Compliance Gate:** Must map every verifier step to [[EU AI Act High-Risk & GPAI Enforcement + OCC SR 11-7 Harmonization]]."
+            "- **Compliance Gate:** Map every verifier step to [[EU AI Act High-Risk & GPAI Enforcement + OCC SR 11-7 Harmonization]] "
+            "(Aug 2026 EU enforcement + NIST AI 600-1)."
         ),
     },
     {
