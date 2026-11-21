@@ -1,0 +1,146 @@
+# =============================================================================
+# VECTRA — Declarative Toolchain & DAG Task Orchestration (`mise.toml`)
+#
+# Quickstart:
+#   mise install            # Pin uv, Node 22 LTS & pnpm 10
+#   mise run start          # Run bootstrap DAG (env + py + web) & launch API + Web
+#   mise run check          # Run full verification DAG (6-Gate review + pytest)
+#   mise tasks              # List all tasks
+#   mise tasks deps         # Inspect task dependency DAG
+# =============================================================================
+
+[tools]
+uv = "latest"
+node = "22"
+pnpm = "10"
+
+[env]
+_.file = ".env"
+COREPACK_ENABLE_PROJECT_SPEC = "0"
+COREPACK_ENABLE_STRICT = "0"
+
+# -----------------------------------------------------------------------------
+# 1. Bootstrap DAG (parallel leaves with source/output skip-caching)
+# -----------------------------------------------------------------------------
+
+[tasks."setup:env"]
+description = "Create .env from .env.example if missing (cross-platform)"
+sources = [".env.example"]
+outputs = [".env"]
+run = '''
+python3 -c "import pathlib, shutil; p = pathlib.Path('.env'); e = pathlib.Path('.env.example'); (shutil.copyfile(e, p), print('[mise] Created .env from .env.example')) if (not p.exists() and e.exists()) else print('[mise] .env already present')"
+'''
+
+[tasks."setup:py"]
+description = "Provision .venv, editable Python packages (db/api/workers), pytest & pre-commit hook"
+sources = [
+  "packages/db/pyproject.toml",
+  "apps/api/pyproject.toml",
+  "apps/workers/pyproject.toml",
+]
+outputs = [".venv/pyvenv.cfg"]
+run = "uv run python scripts/vectra_cli.py setup"
+
+[tasks."setup:web"]
+description = "Install workspace Node/Next.js dependencies via pnpm"
+sources = ["package.json", "pnpm-lock.yaml", "apps/web/package.json"]
+outputs = ["apps/web/node_modules/.bin/tsc"]
+run = "pnpm install --ignore-scripts"
+
+[tasks.bootstrap]
+description = "Zero-to-ready parallel bootstrap DAG (env + Python + Web)"
+depends = ["setup:env", "setup:py", "setup:web"]
+
+# -----------------------------------------------------------------------------
+# 2. Simple Start & Local Runtime Tasks
+# -----------------------------------------------------------------------------
+
+[tasks.start]
+alias = "s"
+description = "Simple start: satisfy bootstrap DAG, then launch FastAPI (:8000) + Next.js (:3000)"
+depends = ["bootstrap"]
+run = "uv run python scripts/vectra_cli.py dev"
+
+[tasks.dev]
+description = "Alias for `mise run start` (concurrent API + Web dev servers)"
+depends = ["bootstrap"]
+run = "uv run python scripts/vectra_cli.py dev"
+
+[tasks.api]
+description = "Run FastAPI backend server standalone on :8000"
+depends = ["setup:env", "setup:py"]
+run = "uv run python scripts/vectra_cli.py api"
+
+[tasks.web]
+description = "Run Next.js 15 frontend standalone on :3000"
+depends = ["setup:env", "setup:web"]
+dir = "apps/web"
+run = "pnpm dev"
+
+[tasks.worker]
+description = "Run Temporal.io ingestion & collector worker"
+depends = ["setup:env", "setup:py"]
+run = "uv run python scripts/vectra_cli.py worker"
+
+# -----------------------------------------------------------------------------
+# 3. Verification & Quality Gate DAG
+# -----------------------------------------------------------------------------
+
+[tasks."lint:web"]
+description = "Run strict TypeScript check (tsc --noEmit) on @vectra/web"
+depends = ["setup:web"]
+dir = "apps/web"
+sources = ["src/**/*", "tsconfig.json"]
+run = "pnpm exec tsc --noEmit"
+
+[tasks.verify]
+description = "Run 14-stage end-to-end functional, RLS, KMS, Local LLM & MCP verification"
+depends = ["setup:env", "setup:py"]
+run = "uv run python scripts/vectra_cli.py verify"
+
+[tasks.test]
+description = "Run automated pytest HTTP/Security, HKDF Vault & Worker test suites"
+depends = ["setup:env", "setup:py"]
+sources = ["packages/db/vectra_db/**/*.py", "apps/api/**/*.py", "apps/workers/**/*.py", "tests/**/*.py"]
+run = "uv run python scripts/vectra_cli.py test"
+
+[tasks.review]
+description = "Run all 6 local pre-commit review gates (Docs, <=420 LOC, RLS, compile, DOM/tsc, 14 E2E)"
+depends = ["bootstrap"]
+run = "uv run python scripts/vectra_cli.py review"
+
+[tasks.check]
+description = "Full verification DAG (6-Gate review + pytest suite)"
+depends = ["review", "test"]
+
+# -----------------------------------------------------------------------------
+# 4. Containers, Cleanup & Graph Inspection
+# -----------------------------------------------------------------------------
+
+[tasks."infra:up"]
+description = "Start PG17 (AGE + pgvector), Redis, Temporal, Ollama & LiteLLM containers"
+run = "uv run python scripts/vectra_cli.py infra-up"
+
+[tasks."infra:down"]
+description = "Stop local data & LLM containers"
+run = "uv run python scripts/vectra_cli.py infra-down"
+
+[tasks."deploy:up"]
+description = "Build and start full containerized VECTRA stack"
+run = "uv run python scripts/vectra_cli.py deploy-up"
+
+[tasks."deploy:down"]
+description = "Tear down full containerized VECTRA stack"
+run = "uv run python scripts/vectra_cli.py deploy-down"
+
+[tasks.clean]
+description = "Remove transient caches and build artifacts"
+run = "uv run python scripts/vectra_cli.py clean"
+
+[tasks.reset]
+description = "Clean caches and reset local SQLite fallback DB"
+run = "uv run python scripts/vectra_cli.py clean --reset-db"
+
+[tasks.dag]
+description = "Print VECTRA task dependency DAG"
+run = "mise tasks deps"

@@ -7,7 +7,7 @@
 
 ## Table of Contents
 1. [Team Workflow & 6-Gate Pipeline Diagram](#1-team-workflow--6-gate-pipeline-diagram)
-2. [Standardized Lifecycle Commands (`scripts/vectra_cli.py`)](#2-standardized-lifecycle-commands-scriptsvectra_clipy)
+2. [Standardized Lifecycle Commands (`mise.toml` & `scripts/vectra_cli.py`)](#2-standardized-lifecycle-commands-misetoml--scriptsvectra_clipy)
 3. [6-Gate Local Pre-Commit Code Review & Audit (`review`)](#3-6-gate-local-pre-commit-code-review--audit-review)
 4. [Workspace Clean-Up & State Reset (`clean`)](#4-workspace-clean-up--state-reset-clean)
 5. [Zero-to-Running Instantiation & Concurrent Dev (`instantiate` / `dev`)](#5-zero-to-running-instantiation--concurrent-dev-instantiate--dev)
@@ -48,20 +48,22 @@ flowchart LR
 
 ---
 
-## 2. Standardized Lifecycle Commands (`scripts/vectra_cli.py`)
+## 2. Standardized Lifecycle Commands ([`mise.toml`](./mise.toml) & [`scripts/vectra_cli.py`](./scripts/vectra_cli.py))
 
-All team operations run through [`scripts/vectra_cli.py`](./scripts/vectra_cli.py) (backed by [`scripts/review_gates.py`](./scripts/review_gates.py) and aliased in [`package.json`](./package.json)):
+All team operations are expressed as a declarative DAG in [`mise.toml`](./mise.toml) (backed by [`scripts/vectra_cli.py`](./scripts/vectra_cli.py), [`scripts/review_gates.py`](./scripts/review_gates.py), and [`package.json`](./package.json)):
 
-| Operation | `uv` Command | `pnpm` Alias | Description |
-| :--- | :--- | :--- | :--- |
-| **Instantiate Product** | `uv run python scripts/vectra_cli.py instantiate` | `pnpm instantiate` | Creates `.env`, provisions `.venv` & `.git/hooks/pre-commit`, installs `node_modules`, and runs all 6 review gates. |
-| **Team Code Review** | `uv run python scripts/vectra_cli.py review` | `pnpm review` | Runs all 6 architecture, `350+20%` LOC modularity, RLS, TypeScript, and 14-stage E2E gates. |
-| **Automated Pytest Suite** | `uv run python scripts/vectra_cli.py test` | — | Runs HTTP/ASGI security, tenant auth, HKDF KMS vault & worker `pytest` suites under [`tests/`](./tests). |
-| **Concurrent Dev** | `uv run python scripts/vectra_cli.py dev` | — | Launches FastAPI (`:8000`) and Next.js 15 (`:3000`, auto-selecting free ports if occupied). |
-| **Clean Workspace** | `uv run python scripts/vectra_cli.py clean` | `pnpm clean` | Purges `__pycache__`, `.turbo`, `.pytest_cache`, `.ruff_cache`, `.egg-info` (`--reset-db` resets SQLite). |
-| **Start Data Infra** | `uv run python scripts/vectra_cli.py infra-up` | `pnpm infra:up` | Starts Postgres 17 (`pgvector` + `AGE`), Redis 7, Temporal, Ollama & LiteLLM via [`docker-compose.yml`](./docker-compose.yml). |
-| **Full Container Deploy** | `uv run python scripts/vectra_cli.py deploy-up` | `pnpm deploy:up` | Builds and launches the containerized stack ([`docker-compose.yml`](./docker-compose.yml) + [`docker-compose.prod.yml`](./docker-compose.prod.yml)). |
-| **Tear Down Deploy** | `uv run python scripts/vectra_cli.py deploy-down` | `pnpm deploy:down` | Stops and removes the containerized stack. |
+| Operation | `mise` DAG Command | `uv` Command | `pnpm` Alias | Description |
+| :--- | :--- | :--- | :--- | :--- |
+| **Simple Start** | `mise run start` | `uv run python scripts/vectra_cli.py dev` | `pnpm start` | Satisfies parallel bootstrap DAG (`setup:env`, `setup:py`, `setup:web`) and launches API (`:8000`) + Web (`:3000`). |
+| **Bootstrap / Instantiate** | `mise run bootstrap` | `uv run python scripts/vectra_cli.py instantiate` | `pnpm instantiate` | Creates `.env`, provisions `.venv` & `.git/hooks/pre-commit`, installs `node_modules`. |
+| **Team Code Review** | `mise run review` | `uv run python scripts/vectra_cli.py review` | `pnpm review` | Runs all 6 architecture, `350+20%` LOC modularity, RLS, TypeScript, and 14-stage E2E gates. |
+| **Automated Pytest Suite** | `mise run test` | `uv run python scripts/vectra_cli.py test` | `pnpm test` | Runs HTTP/ASGI security, tenant auth, HKDF KMS vault & worker `pytest` suites under [`tests/`](./tests). |
+| **Full Verification DAG** | `mise run check` | `uv run python scripts/vectra_cli.py review && uv run python scripts/vectra_cli.py test` | `pnpm check` | Executes the full `review` + `test` DAG with `sources`/`outputs` caching. |
+| **Inspect Task DAG** | `mise run dag` | — | — | Renders the live task dependency graph (`mise tasks deps`). |
+| **Clean Workspace** | `mise run clean` / `mise run reset` | `uv run python scripts/vectra_cli.py clean` | `pnpm clean` | Purges `__pycache__`, `.turbo`, `.pytest_cache`, `.ruff_cache`, `.egg-info` (`reset` / `--reset-db` resets SQLite). |
+| **Start Data Infra** | `mise run infra:up` | `uv run python scripts/vectra_cli.py infra-up` | `pnpm infra:up` | Starts Postgres 17 (`pgvector` + `AGE`), Redis 7, Temporal, Ollama & LiteLLM via [`docker-compose.yml`](./docker-compose.yml). |
+| **Full Container Deploy** | `mise run deploy:up` | `uv run python scripts/vectra_cli.py deploy-up` | `pnpm deploy:up` | Builds and launches the containerized stack ([`docker-compose.yml`](./docker-compose.yml) + [`docker-compose.prod.yml`](./docker-compose.prod.yml)). |
+| **Tear Down Deploy** | `mise run deploy:down` | `uv run python scripts/vectra_cli.py deploy-down` | `pnpm deploy:down` | Stops and removes the containerized stack. |
 
 ---
 

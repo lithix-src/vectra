@@ -80,7 +80,7 @@ def cmd_setup() -> int:
     py = _venv_python()
     return _run(
         [
-            "uv", "pip", "install", "--python", py, "greenlet",
+            "uv", "pip", "install", "--python", py, "greenlet", "pytest",
             "-e", str(ROOT_DIR / "packages" / "db"),
             "-e", str(ROOT_DIR / "apps" / "api"),
             "-e", str(ROOT_DIR / "apps" / "workers"),

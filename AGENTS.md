@@ -22,7 +22,7 @@ All human engineers and AI coding agents working in **VECTRA** MUST enforce thes
 
 ## 3. Non-Negotiable Security & Toolchain Invariants
 - **Zero GitHub Actions (`0% Cloud CI`)**: GitHub Actions is strictly disabled on the repository (`enabled=false`) and `.github/workflows/` is forbidden (enforced by **Gate 1** of [`scripts/review_gates.py`](./scripts/review_gates.py) and `.gitignore`). All verification runs 100% locally via `.git/hooks/pre-commit` and `uv run python scripts/vectra_cli.py review`.
-- **Toolchain**: Strictly `uv` / `uvx` (`uv run python scripts/vectra_cli.py ...`) and `pnpm` (`_pnpm_cmd()` fallback to `npx --yes pnpm@10`). Zero `Makefile` or global `pip`.
+- **Toolchain & DAG Task Runner**: Strictly [`mise.toml`](./mise.toml) (`mise run start` / `mise run check`), `uv` / `uvx` (`uv run python scripts/vectra_cli.py ...`), and `pnpm` (`_pnpm_cmd()` fallback to `npx --yes pnpm@10`). Zero `Makefile` or global `pip`.
 - **Multi-Tenant RLS & KMS Boundary**: All 5 tables enforce `ENABLE` + `FORCE ROW LEVEL SECURITY` (`global` | `org_private` | `user_private`). Raw credentials in `user_integrations` are decrypted **only** inside worker memory (`KMSEnvelopeVault.decrypt_in_worker_memory()`).
 - **Sovereign Local LLM & Zero-Trust MCP Mediation**: `VECTRA_BLOCK_COMMERCIAL_LLMS=true` blocks all commercial cloud LLM hosts/models (`llm_policy.py`). All RAG model context must carry an HMAC-signed `MCPMediatedEnvelope` (`mcp_gateway.py`).
 - **Pre-Commit Verification**: Always run `uv run python scripts/vectra_cli.py review` and confirm all **6 Review Gates** and **14 E2E Checks** pass before committing.

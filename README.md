@@ -10,7 +10,7 @@
 ## Table of Contents
 1. [Documentation & Package Index](#1-documentation--package-index)
 2. [Host Prerequisites (WSL & Windows Scoop + Rancher Desktop)](#2-host-prerequisites-wsl--windows-scoop--rancher-desktop)
-3. [Unified Cross-Platform CLI (`scripts/vectra_cli.py`)](#3-unified-cross-platform-cli-scriptsvectra_clipy)
+3. [Simple Start & DAG Task Runner (`mise.toml` + `scripts/vectra_cli.py`)](#3-simple-start--dag-task-runner-misetoml--scriptsvectra_clipy)
 4. [Modular Monorepo Structure](#4-modular-monorepo-structure)
 5. [Core Architectural Pillars](#5-core-architectural-pillars)
 6. [6-Gate Review & 14-Stage End-to-End Verification](#6-6-gate-review--14-stage-end-to-end-verification)
@@ -40,28 +40,25 @@
 
 ---
 
-## 3. Unified Cross-Platform CLI (`scripts/vectra_cli.py`)
+## 3. Simple Start & DAG Task Runner ([`mise.toml`](./mise.toml) + [`scripts/vectra_cli.py`](./scripts/vectra_cli.py))
 
 Run from the repository root in WSL, Linux, macOS, or Windows PowerShell:
 
 ```bash
-# Zero-to-Verified Instantiation (.env, .venv, pre-commit hook, node_modules, 6-Gate Review + 14-Stage E2E)
+# Simple Start via mise DAG (pins uv + Node 22 + pnpm 10, runs bootstrap DAG, launches API :8000 + Web :3000)
+mise install && mise run start
+
+# Run full verification DAG (6-Gate review + pytest suite) or inspect task DAG
+mise run check
+mise run dag
+
+# Direct uv CLI equivalents (work identically without mise)
 uv run python scripts/vectra_cli.py instantiate
-
-# Run 6-Gate Code Review (ToC + AGENTS.md, <=420 LOC budget, FORCE RLS, compileall, DOM IDs + tsc, 14/14 E2E)
 uv run python scripts/vectra_cli.py review
-
-# Run Automated HTTP/Security, HKDF Vault & Worker Pytest Suite
 uv run python scripts/vectra_cli.py test
-
-# Launch FastAPI (:8000) + Next.js 15 (:3000, auto-selecting next free port if occupied)
 uv run python scripts/vectra_cli.py dev
-
-# Start / stop Rancher Desktop data & local LLM containers
 uv run python scripts/vectra_cli.py infra-up
 uv run python scripts/vectra_cli.py infra-down
-
-# Clean transient caches (add --reset-db to reset local SQLite fallback DB)
 uv run python scripts/vectra_cli.py clean --reset-db
 ```
 

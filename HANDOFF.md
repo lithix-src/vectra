@@ -3,7 +3,7 @@
 ## Table of Contents
 1. [Workspace, Toolchain & Modularity Mandates](#1-workspace-toolchain--modularity-mandates)
 2. [Modular Architecture & Linked Package Map](#2-modular-architecture--linked-package-map)
-3. [Unified CLI & Verification Commands (`scripts/vectra_cli.py`)](#3-unified-cli--verification-commands-scriptsvectra_clipy)
+3. [Simple Start (`mise.toml`) & Unified CLI (`scripts/vectra_cli.py`)](#3-simple-start-misetoml--unified-cli-scriptsvectra_clipy)
 4. [LocalOllama & Container Runbook](#4-localollama--container-runbook)
 
 ---
@@ -45,22 +45,22 @@
 
 ---
 
-## 3. Unified CLI & Verification Commands (`scripts/vectra_cli.py`)
+## 3. Simple Start (`mise.toml`) & Unified CLI (`scripts/vectra_cli.py`)
 
 ```bash
 # 1. Sync latest verified state from origin/main
 git pull --ff-only origin main
 
-# 2. Full zero-to-verified instantiation (.env, .venv, node_modules, 6-Gate Review + 14-Stage E2E)
+# 2. Recommended: Declarative toolchain + DAG bootstrap & start via mise
+mise install && mise run start   # Pins uv/node/pnpm, runs setup DAG, launches API (:8000) + Web (:3000)
+mise run check                   # Full verification DAG (6-Gate Review + pytest suite)
+mise run dag                     # Inspect task dependency graph
+
+# 3. Direct uv CLI commands (identical behavior without mise)
 uv run python scripts/vectra_cli.py instantiate
-
-# 3. Run 6-Gate Modularity, Architecture & Security Audit + 14-Stage E2E Suite
 uv run python scripts/vectra_cli.py review
-
-# 4. Launch FastAPI + Next.js 15 concurrently (auto-detects free port if :3000/:8000 is occupied)
+uv run python scripts/vectra_cli.py test
 uv run python scripts/vectra_cli.py dev
-
-# 5. Clean transient caches and reset local SQLite fallback DB
 uv run python scripts/vectra_cli.py clean --reset-db
 ```
 
