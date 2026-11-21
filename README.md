@@ -51,6 +51,9 @@ uv run python scripts/vectra_cli.py instantiate
 # Run 6-Gate Code Review (ToC + AGENTS.md, <=420 LOC budget, FORCE RLS, compileall, DOM IDs + tsc, 14/14 E2E)
 uv run python scripts/vectra_cli.py review
 
+# Run Automated HTTP/Security, HKDF Vault & Worker Pytest Suite
+uv run python scripts/vectra_cli.py test
+
 # Launch FastAPI (:8000) + Next.js 15 (:3000, auto-selecting next free port if occupied)
 uv run python scripts/vectra_cli.py dev
 
@@ -72,13 +75,15 @@ vectra/
 ├── apps/
 │   ├── api/                        # Modular FastAPI service (all files <= 350 LOC)
 │   │   ├── main.py                 # App entrypoint, health/LLM/MCP/graph routes & re-exports
+│   │   ├── auth.py                 # HMAC-SHA256 tenant auth (dev|strict) & CORS allowlist
+│   │   ├── state_store.py          # Redis / atomic JSON state store (PKCE, sessions, MCP audit)
 │   │   ├── schemas.py              # Pydantic v2 request/response contracts
 │   │   ├── graph_service.py        # RLS graph builder, safe 3-tier Cypher & [[Wikilink]] sync
 │   │   ├── llm_policy.py           # Sovereign zero-commercial policy & 1536-d projection
 │   │   ├── llm_runtime.py          # Ollama / LiteLLM / vLLM / llama.cpp execution engine
 │   │   ├── mcp_catalog.py          # MCP schemas, tool/resource catalogs, HMAC & scrubbing
 │   │   ├── mcp_jsonrpc.py          # JSON-RPC 2.0 protocol dispatcher
-│   │   ├── mcp_gateway.py          # MCPZeroTrustGateway broker & audit log
+│   │   ├── mcp_gateway.py          # MCPZeroTrustGateway broker & persistent audit log
 │   │   ├── mcp_tools.py            # 9 RLS-scoped internal MCP tool handlers
 │   │   ├── routes_ingest_auth.py   # KMS vault, X PKCE, webhooks & collector scheduler routes
 │   │   ├── routes_copilot_deliverables.py # Subgraph Co-Pilot, Boardroom & .pptx/.md exports
@@ -86,16 +91,18 @@ vectra/
 │   ├── web/src/                    # Modular Next.js 15 + React 19 UI (all files <= 350 LOC)
 │   │   ├── app/                    # page.tsx workspace & present/[sessionId]/page.tsx
 │   │   ├── components/             # Header, LeftRail, CenterPane, RightRail, Graph, Matrix, Editor
-│   │   ├── components/modals/      # Ingest/Cypher, Runtime/MCP, Collector/CmdK modals
-│   │   ├── hooks/                  # useVectraWorkspace & useVectraRuntimeActions
-│   │   ├── lib/vectraDefaults.ts   # Typed presets & offline-safe defaults
+│   │   ├── components/modals/      # IngestSignal, CypherMath, Runtime/MCP, Collector/CmdK modals
+│   │   ├── hooks/                  # useVectraWorkspace, useVectraDeliverables, useVectraRuntimeActions
+│   │   ├── lib/                    # apiClient.ts, contextMatcher.ts, copilotFormatting.ts, vectraDefaults.ts
 │   │   └── types/vectra.ts         # Shared TypeScript interfaces
-│   └── workers/                    # worker.py & tasks.py (Temporal + RSS/SEC EDGAR scheduler)
-├── packages/db/                    # SQLAlchemy 2.0 Async, Postgres 17 RLS, KMS Vault & Seed
+│   └── workers/                    # worker.py & tasks.py (Temporal schedules, live embeddings, RSS/SEC)
+├── packages/db/                    # SQLAlchemy 2.0 Async, PG17 (pgvector+AGE) Dockerfile, RLS, HKDF KMS
+│   ├── Dockerfile.postgres         # Combined Postgres 17 + Apache AGE + pgvector image
 │   ├── sql/init_extensions_and_rls.sql
-│   ├── vectra_db/                  # models, session, vault, security, scoring, seed_*.py
+│   ├── vectra_db/                  # models (EmbeddingVector), session, vault (HKDF), security, scoring, seed_*.py
 │   └── verify_vectra_stack.py      # 14-stage E2E verification suite
-└── scripts/                        # vectra_cli.py & review_gates.py (6-Gate local review)
+├── scripts/                        # vectra_cli.py, vectra_runtime.py & review_gates.py (6-Gate review)
+└── tests/                          # pytest HTTP/ASGI security, HKDF vault & worker suites
 ```
 
 ---

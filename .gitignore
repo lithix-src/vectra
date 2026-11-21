@@ -22,6 +22,8 @@ dist/
 *.db-journal
 *.sqlite
 *.sqlite3
+.vectra_runtime_state.json
+.vectra_runtime_state.json.*
 .env
 .env.*
 !.env.example

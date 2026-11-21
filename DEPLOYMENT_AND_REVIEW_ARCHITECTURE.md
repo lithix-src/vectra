@@ -56,6 +56,7 @@ All team operations run through [`scripts/vectra_cli.py`](./scripts/vectra_cli.p
 | :--- | :--- | :--- | :--- |
 | **Instantiate Product** | `uv run python scripts/vectra_cli.py instantiate` | `pnpm instantiate` | Creates `.env`, provisions `.venv` & `.git/hooks/pre-commit`, installs `node_modules`, and runs all 6 review gates. |
 | **Team Code Review** | `uv run python scripts/vectra_cli.py review` | `pnpm review` | Runs all 6 architecture, `350+20%` LOC modularity, RLS, TypeScript, and 14-stage E2E gates. |
+| **Automated Pytest Suite** | `uv run python scripts/vectra_cli.py test` | — | Runs HTTP/ASGI security, tenant auth, HKDF KMS vault & worker `pytest` suites under [`tests/`](./tests). |
 | **Concurrent Dev** | `uv run python scripts/vectra_cli.py dev` | — | Launches FastAPI (`:8000`) and Next.js 15 (`:3000`, auto-selecting free ports if occupied). |
 | **Clean Workspace** | `uv run python scripts/vectra_cli.py clean` | `pnpm clean` | Purges `__pycache__`, `.turbo`, `.pytest_cache`, `.ruff_cache`, `.egg-info` (`--reset-db` resets SQLite). |
 | **Start Data Infra** | `uv run python scripts/vectra_cli.py infra-up` | `pnpm infra:up` | Starts Postgres 17 (`pgvector` + `AGE`), Redis 7, Temporal, Ollama & LiteLLM via [`docker-compose.yml`](./docker-compose.yml). |

@@ -34,6 +34,7 @@ EXEMPT_GENERATED_FILES = {
     "pnpm-lock.yaml",
     "package-lock.json",
     "uv.lock",
+    ".vectra_runtime_state.json",
 }
 
 AUTHORED_EXTENSIONS = {
