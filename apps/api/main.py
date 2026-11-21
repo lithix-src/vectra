@@ -9,6 +9,7 @@ Composes domain routers & services:
 - `llm_runtime.py` & `llm_policy.py`: Sovereign Local LLM & 1536-d Embeddings Engine (`0% Commercial Cloud`)
 - `routes_ingest_auth.py`: KMS Credential Vault, X OAuth 2.0 PKCE, Webhooks & Collector Pack Scheduler
 - `routes_copilot_deliverables.py`: Subgraph Co-Pilot RAG, Boardroom Sessions, `.pptx` & `.md` Exports
+- `routes_search.py`: RLS-Scoped Hybrid Semantic Knowledge Search & Chronological Citation Timeline
 """
 from __future__ import annotations
 
@@ -59,48 +60,27 @@ from mcp_gateway import (  # noqa: E402
 )
 from mcp_tools import mcp_gateway  # noqa: E402
 from routes_copilot_deliverables import (  # noqa: E402
-    create_presentation_session,
-    export_executive_brief,
-    export_pptx_deck,
-    get_presentation_session,
-    query_subgraph_copilot,
-    router as copilot_deliverables_router,
+    create_presentation_session, export_executive_brief, export_pptx_deck,
+    get_presentation_session, query_subgraph_copilot, router as copilot_deliverables_router,
 )
 from routes_ingest_auth import (  # noqa: E402
-    get_collector_packs_endpoint,
-    inbound_newsletter_webhook,
-    ingest_custom_signal,
-    list_user_integrations,
-    refresh_integration_credentials,
-    router as ingest_auth_router,
-    run_public_enterprise_collectors,
-    update_collector_schedule_endpoint,
-    x_oauth2_pkce_callback,
-    x_oauth2_pkce_connect,
+    get_collector_packs_endpoint, inbound_newsletter_webhook, ingest_custom_signal,
+    list_user_integrations, refresh_integration_credentials, router as ingest_auth_router,
+    run_public_enterprise_collectors, update_collector_schedule_endpoint,
+    x_oauth2_pkce_callback, x_oauth2_pkce_connect,
+)
+from routes_search import (  # noqa: E402
+    get_knowledge_timeline, router as search_router, search_knowledge_base,
 )
 from schemas import (  # noqa: E402
-    CollectorScheduleUpdateRequest,
-    CopilotCitationRef,
-    CopilotQueryRequest,
-    CopilotStructuredResponse,
-    CreateEdgeRequest,
-    CreatePresentationSessionRequest,
-    CustomSignalIngestRequest,
-    ExportPptxRequest,
-    INDUSTRY_VERTICALS,
-    InboundEmailWebhookRequest,
-    LocalEmbedRequest,
-    NoteUpdateRequest,
-    WeightUpdateRequest,
+    CollectorScheduleUpdateRequest, CopilotCitationRef, CopilotQueryRequest,
+    CopilotStructuredResponse, CreateEdgeRequest, CreatePresentationSessionRequest,
+    CustomSignalIngestRequest, ExportPptxRequest, INDUSTRY_VERTICALS,
+    InboundEmailWebhookRequest, LocalEmbedRequest, NoteUpdateRequest, WeightUpdateRequest,
 )
 from vectra_db import (  # noqa: E402
-    AssociativeEdge,
-    CanonicalNode,
-    TenantContext,
-    init_db_schema,
-    rls_visibility_filter,
-    seed_database,
-    tenant_session,
+    AssociativeEdge, CanonicalNode, TenantContext, init_db_schema,
+    rls_visibility_filter, seed_database, tenant_session,
 )
 
 
@@ -221,12 +201,27 @@ async def get_graph(
 @app.get("/api/graph/cypher")
 async def get_apache_age_cypher_query(
     vertical: str = "All Verticals",
+    execute: bool = False,
     tenant_user_id: str = "erik",
     tenant_org_id: str = "vectra-advisory",
     tenant: TenantContext = Depends(resolve_tenant_context),
 ) -> Dict[str, Any]:
-    """Return the equivalent Apache AGE openCypher query for the active RLS-scoped subgraph."""
+    """Return (and optionally execute) the Apache AGE openCypher query for the active RLS subgraph."""
     ctx = coerce_tenant_context(tenant, tenant_user_id, tenant_org_id)
+    if execute:
+        import graph_service
+
+        exec_fn = getattr(graph_service, "execute_safe_cypher_query", None)
+        if callable(exec_fn):
+            return await exec_fn(vertical=vertical, tenant_user_id=ctx.user_id, tenant_org_id=ctx.org_id)
+        base = build_safe_cypher_query(vertical=vertical, tenant_user_id=ctx.user_id, tenant_org_id=ctx.org_id)
+        return {
+            **base,
+            "tenant": {"user_id": ctx.user_id, "org_id": ctx.org_id},
+            "execution_backend": "relational_fallback",
+            "row_count": 0,
+            "rows": [],
+        }
     return build_safe_cypher_query(vertical=vertical, tenant_user_id=ctx.user_id, tenant_org_id=ctx.org_id)
 
 
@@ -317,6 +312,7 @@ async def save_consultant_note_and_sync_wikilinks(
 app.include_router(auth_router)
 app.include_router(ingest_auth_router)
 app.include_router(copilot_deliverables_router)
+app.include_router(search_router)
 
 __all__ = [
     "CollectorScheduleUpdateRequest", "CopilotCitationRef", "CopilotQueryRequest",
@@ -327,11 +323,12 @@ __all__ = [
     "create_manual_edge", "create_presentation_session", "create_tenant_token",
     "export_executive_brief", "export_pptx_deck", "get_allowed_cors_origins",
     "get_apache_age_cypher_query", "get_collector_packs_endpoint", "get_graph",
-    "get_local_llm_runtime_status", "get_mcp_gateway_status", "get_presentation_session",
-    "handle_mcp_jsonrpc_endpoint", "inbound_newsletter_webhook", "ingest_custom_signal",
-    "issue_tenant_token_endpoint", "list_user_integrations", "query_subgraph_copilot",
-    "refresh_integration_credentials", "register_mcp_server", "resolve_tenant_context",
-    "run_public_enterprise_collectors", "save_consultant_note_and_sync_wikilinks",
+    "get_knowledge_timeline", "get_local_llm_runtime_status", "get_mcp_gateway_status",
+    "get_presentation_session", "handle_mcp_jsonrpc_endpoint", "inbound_newsletter_webhook",
+    "ingest_custom_signal", "issue_tenant_token_endpoint", "list_user_integrations",
+    "query_subgraph_copilot", "refresh_integration_credentials", "register_mcp_server",
+    "resolve_tenant_context", "run_public_enterprise_collectors",
+    "save_consultant_note_and_sync_wikilinks", "search_knowledge_base",
     "update_collector_schedule_endpoint", "update_local_llm_runtime_config",
     "update_mcp_gateway_policy", "update_node_weight", "verify_tenant_token",
     "x_oauth2_pkce_callback", "x_oauth2_pkce_connect",

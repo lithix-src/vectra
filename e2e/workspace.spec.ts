@@ -1,0 +1,158 @@
+import { expect, test } from "@playwright/test";
+
+const BASE_URL = process.env.VECTRA_E2E_URL || "http://127.0.0.1:3000";
+
+test.describe("VECTRA Knowledge Base Workspace E2E", () => {
+  test("loads Erik's 9 nodes with zero uncaught page errors and core landmarks", async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    page.on("pageerror", (err) => pageErrors.push(err.message));
+
+    await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
+
+    const topicCards = page.locator('[id^="snap-node-card-"]');
+    await expect(topicCards).toHaveCount(9, { timeout: 15_000 });
+    await expect(page.locator("#left-rail-snap-view")).toContainText("9 of 9 topics");
+
+    const landmarks = [
+      "#left-rail-snap-view",
+      "#right-rail-inspector",
+      "#agentic-workflow-dock",
+      "#target-context-expression-input",
+      "#open-ingest-signal-modal-btn",
+    ];
+    for (const selector of landmarks) {
+      await expect(page.locator(selector)).toBeVisible();
+    }
+
+    expect(pageErrors).toEqual([]);
+  });
+
+  test("responsive whole-page scroll keeps #agentic-workflow-dock visible and interactive", async ({
+    page,
+  }) => {
+    const viewports = [
+      { width: 800, height: 600 },
+      { width: 1280, height: 560 },
+    ];
+
+    for (const vp of viewports) {
+      await page.setViewportSize(vp);
+      await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
+      await expect(page.locator('[id^="snap-node-card-"]').first()).toBeVisible({
+        timeout: 15_000,
+      });
+
+      const metrics = await page.evaluate(() => ({
+        scrollHeight: document.documentElement.scrollHeight,
+        innerHeight: window.innerHeight,
+      }));
+      expect(
+        metrics.scrollHeight,
+        `Expected scrollHeight > innerHeight at ${vp.width}x${vp.height}`
+      ).toBeGreaterThan(metrics.innerHeight);
+
+      await page.evaluate(() =>
+        window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" })
+      );
+
+      const dock = page.locator("#agentic-workflow-dock");
+      await expect(dock).toBeVisible();
+
+      const promptInput = dock.locator("#copilot-question-input");
+      const briefBtn = dock.getByRole("button", { name: "Executive Brief" });
+      await expect(promptInput).toBeVisible();
+      await expect(promptInput).toBeEditable();
+      await expect(briefBtn).toBeVisible();
+      await expect(briefBtn).toBeEnabled();
+
+      const box = await dock.boundingBox();
+      expect(box).not.toBeNull();
+      if (box) {
+        expect(box.y).toBeGreaterThanOrEqual(0);
+        expect(box.y + box.height).toBeLessThanOrEqual(vp.height + 2);
+      }
+
+      await promptInput.fill("Verify responsive dock input");
+      await expect(promptInput).toHaveValue("Verify responsive dock input");
+      await expect(dock.locator("#run-subgraph-copilot-btn")).toBeEnabled();
+      await promptInput.fill("");
+    }
+  });
+
+  test("switches perspectives, filters Knowledge Library by SR 11-7, and runs Executive Brief workflow", async ({
+    page,
+  }) => {
+    await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
+    const topicCards = page.locator('[id^="snap-node-card-"]');
+    await expect(topicCards).toHaveCount(9, { timeout: 15_000 });
+
+    const rightInspector = page.locator("#right-rail-inspector");
+
+    // 1. Reading perspective switching: Architect -> Skeptic -> Executive
+    await page.locator("#lens-btn-cto").click();
+    await expect(page.locator("#lens-btn-cto")).toHaveClass(/bg-emerald-500/);
+    await expect(rightInspector).toContainText("Architecture View");
+
+    await page.locator("#lens-btn-contrarian").click();
+    await expect(page.locator("#lens-btn-contrarian")).toHaveClass(/bg-rose-500/);
+    await expect(rightInspector).toContainText("Skeptic View");
+
+    await page.locator("#lens-btn-c_suite").click();
+    await expect(page.locator("#lens-btn-c_suite")).toHaveClass(/bg-sky-500/);
+    await expect(rightInspector).toContainText("Executive Summary");
+
+    // 2. Knowledge Library search filter ("SR 11-7")
+    const searchInput = page.locator("#target-context-expression-input");
+    await searchInput.fill("SR 11-7");
+    await expect(page.locator("#left-rail-snap-view")).toContainText("Matching Topics");
+
+    const filteredCount = await topicCards.count();
+    expect(filteredCount).toBeGreaterThanOrEqual(1);
+    expect(filteredCount).toBeLessThan(9);
+
+    await searchInput.fill("");
+    await expect(topicCards).toHaveCount(9);
+
+    // 3. 1-click bottom Agentic Workflow ("Executive Brief") -> Right Sidebar response
+    await page
+      .locator("#agentic-workflow-dock")
+      .getByRole("button", { name: "Executive Brief" })
+      .click();
+
+    const structuredResponse = rightInspector.locator("#copilot-structured-response");
+    await expect(structuredResponse).toBeVisible({ timeout: 25_000 });
+    await expect(structuredResponse).toContainText("Bottom-Line Synthesis");
+    const responseText = (await structuredResponse.textContent()) || "";
+    expect(responseText.trim().length).toBeGreaterThan(40);
+  });
+
+  test("opens and closes Local LLM, MCP Gateway, and Collector Scheduler system modals", async ({
+    page,
+  }) => {
+    await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
+    await expect(page.locator("#left-rail-snap-view")).toBeVisible({ timeout: 15_000 });
+
+    // Local LLM Config Modal
+    await page.locator("#open-local-llm-modal-btn").click();
+    const llmModal = page.locator("#local-llm-config-modal");
+    await expect(llmModal).toBeVisible();
+    await llmModal.getByRole("button", { name: "Cancel" }).click();
+    await expect(llmModal).toBeHidden();
+
+    // Zero-Trust MCP Gateway Modal
+    await page.locator("#open-mcp-gateway-modal-btn").click();
+    const mcpModal = page.locator("#mcp-gateway-modal");
+    await expect(mcpModal).toBeVisible();
+    await mcpModal.locator("button").first().click();
+    await expect(mcpModal).toBeHidden();
+
+    // Enterprise Collector Scheduler Modal
+    await page.locator("#open-collector-scheduler-modal-btn").click();
+    const collectorModal = page.locator("#collector-scheduler-modal");
+    await expect(collectorModal).toBeVisible();
+    await page.locator("#close-collector-scheduler-modal-btn").click();
+    await expect(collectorModal).toBeHidden();
+  });
+});

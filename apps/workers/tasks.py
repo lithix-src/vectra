@@ -10,8 +10,10 @@ Provides:
 """
 from __future__ import annotations
 
+import html
 import json
 import os
+import re
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -19,14 +21,9 @@ from typing import Any, Dict, List
 
 import httpx
 from worker import (
-    IngestItemPayload,
-    MultiTierIngestionWorkflow,
-    ScheduledCollectorWorkflow,
-    cluster_and_attach_source_activity,
-    collect_public_enterprise_feeds_activity,
-    refresh_x_oauth2_tokens_activity,
-    register_temporal_schedules,
-    run_collector_pack_activity,
+    IngestItemPayload, MultiTierIngestionWorkflow, ScheduledCollectorWorkflow,
+    cluster_and_attach_source_activity, collect_public_enterprise_feeds_activity,
+    refresh_x_oauth2_tokens_activity, register_temporal_schedules, run_collector_pack_activity,
 )
 
 SEC_EDGAR_USER_AGENT = "VECTRA-Advisory-OS/1.2 (erik@vectra.ai)"
@@ -172,8 +169,23 @@ for _pid, _saved in _load_persisted_schedules().items():
         _COLLECTOR_SCHEDULE_STATE[_pid].update(_saved)
 
 
+_HTML_SCRIPT_STYLE_RE = re.compile(r"<(script|style)\b[^>]*>.*?</\1>", re.IGNORECASE | re.DOTALL)
+_HTML_BLOCK_TAG_RE = re.compile(r"</?(?:p|div|br|li|tr|h[1-6]|blockquote)\b[^>]*>", re.IGNORECASE)
+_HTML_INLINE_TAG_RE = re.compile(r"<[^>]+>")
+_WHITESPACE_RE = re.compile(r"\s+")
+
+
+def _strip_html(raw: str) -> str:
+    """Decode HTML entities, strip tags cleanly, and collapse whitespace to plain English."""
+    if not raw:
+        return ""
+    text = _HTML_SCRIPT_STYLE_RE.sub(" ", html.unescape(raw))
+    text = _HTML_INLINE_TAG_RE.sub("", _HTML_BLOCK_TAG_RE.sub(" ", text))
+    return _WHITESPACE_RE.sub(" ", html.unescape(text).replace("\xa0", " ")).strip()
+
+
 def parse_rss_or_atom_xml(xml_text: str, max_items: int = 3) -> List[Dict[str, str]]:
-    """Parse standard RSS 2.0 (<item>) or Atom (<entry>) XML into normalized signal dicts."""
+    """Parse standard RSS 2.0 (<item>) or Atom (<entry>) XML into normalized plain-text signal dicts."""
     items: List[Dict[str, str]] = []
     if not xml_text.strip():
         return items
@@ -183,9 +195,9 @@ def parse_rss_or_atom_xml(xml_text: str, max_items: int = 3) -> List[Dict[str, s
         return items
 
     for item_el in root.findall(".//item")[:max_items]:
-        title = (item_el.findtext("title") or "").strip()
+        title = _strip_html(item_el.findtext("title") or "")
         link = (item_el.findtext("link") or "").strip()
-        desc = (item_el.findtext("description") or "").strip()
+        desc = _strip_html(item_el.findtext("description") or "")
         if title and (desc or link):
             items.append({"title": title[:240], "exact_quote": (desc or title)[:420], "direct_url": link or "https://vectra.local/rss"})
     if items:
@@ -197,9 +209,9 @@ def parse_rss_or_atom_xml(xml_text: str, max_items: int = 3) -> List[Dict[str, s
             for child in entry_el:
                 tag = child.tag.split("}")[-1]
                 if tag == "title" and child.text:
-                    title = child.text.strip()
+                    title = _strip_html(child.text)
                 elif tag in ("summary", "content") and child.text and not summary:
-                    summary = child.text.strip()
+                    summary = _strip_html(child.text)
                 elif tag == "link" and not link:
                     link = child.attrib.get("href", "").strip() or (child.text or "").strip()
             if title:

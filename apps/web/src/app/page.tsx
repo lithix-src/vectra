@@ -1,20 +1,32 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { Sparkles } from "lucide-react";
 import AgenticWorkflowBar from "@/components/AgenticWorkflowBar";
 import CenterWorkspacePane from "@/components/CenterWorkspacePane";
 import LeftRailSnapView from "@/components/LeftRailSnapView";
 import RightRailInspector from "@/components/RightRailInspector";
 import WorkspaceHeader from "@/components/WorkspaceHeader";
+import AuthSessionModal from "@/components/modals/AuthSessionModal";
 import CollectorAndCmdkModals from "@/components/modals/CollectorAndCmdkModals";
 import IngestAndCypherModals from "@/components/modals/IngestAndCypherModals";
 import RuntimeAndGatewayModals from "@/components/modals/RuntimeAndGatewayModals";
 import { useVectraWorkspace } from "@/hooks/useVectraWorkspace";
+import { VECTRA_AUTH_TOKEN_KEY } from "@/lib/apiClient";
 import { CanonicalNodeItem } from "@/types/vectra";
 
 export default function VectraAdvisoryWorkspace() {
   const ws = useVectraWorkspace();
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [hasSignedToken, setHasSignedToken] = useState(false);
+
+  useEffect(() => {
+    try {
+      setHasSignedToken(Boolean(window.localStorage.getItem(VECTRA_AUTH_TOKEN_KEY)?.trim()));
+    } catch {
+      setHasSignedToken(false);
+    }
+  }, []);
 
   const scopedNodes =
     ws.lassoNodeIds.length > 0
@@ -45,6 +57,8 @@ export default function VectraAdvisoryWorkspace() {
         llmStatus={ws.llmStatus}
         collectorStatus={ws.collectorStatus}
         pptxDownloading={ws.pptxDownloading}
+        hasSignedToken={hasSignedToken}
+        onOpenAuthModal={() => setAuthModalOpen(true)}
         onOpenMCPModal={() => {
           ws.fetchMCPGatewayStatus();
           ws.setMCPModalOpen(true);
@@ -253,6 +267,13 @@ export default function VectraAdvisoryWorkspace() {
           ws.fetchCollectorPacks();
           ws.setCollectorModalOpen(true);
         }}
+      />
+      <AuthSessionModal
+        open={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        hasSignedToken={hasSignedToken}
+        onTokenChange={setHasSignedToken}
+        onTriggerToast={ws.triggerToast}
       />
     </div>
   );
