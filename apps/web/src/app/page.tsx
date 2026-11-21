@@ -23,7 +23,7 @@ export default function VectraAdvisoryWorkspace() {
   };
 
   return (
-    <div className="min-h-screen h-screen w-screen flex flex-col bg-[#090D14] text-slate-100 overflow-hidden">
+    <div className="min-h-screen w-full flex flex-col bg-[#090D14] text-slate-100">
       <WorkspaceHeader
         variantLens={ws.variantLens}
         onSelectLens={(lens, toastMsg) => {
@@ -61,7 +61,7 @@ export default function VectraAdvisoryWorkspace() {
         </div>
       )}
 
-      <div className="flex-1 grid grid-cols-12 min-h-0 overflow-hidden">
+      <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 lg:min-h-[max(calc(100vh-3.5rem),700px)] lg:h-[max(calc(100vh-3.5rem),700px)]">
         <LeftRailSnapView
           nodes={ws.visibleNodes}
           totalNodeCount={ws.nodes.length}

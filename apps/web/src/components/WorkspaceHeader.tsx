@@ -51,7 +51,7 @@ export default function WorkspaceHeader({
   const enabledPacks = collectorStatus.packs.filter((p) => p.schedule.enabled).length;
 
   return (
-    <header className="h-13 py-1.5 shrink-0 border-b border-slate-800 bg-[#0D131F] px-3.5 flex items-center justify-between gap-2.5">
+    <header className="sticky top-0 z-30 min-h-13 py-1.5 shrink-0 border-b border-slate-800 bg-[#0D131F]/95 backdrop-blur px-3.5 flex flex-wrap items-center justify-between gap-2">
       {/* Brand & Tenant Badge */}
       <div className="flex items-center gap-2.5 shrink-0">
         <div className="w-7 h-7 rounded bg-sky-500/15 border border-sky-400/50 flex items-center justify-center font-mono font-bold text-sky-400 text-xs">
@@ -137,7 +137,7 @@ export default function WorkspaceHeader({
       </div>
 
       {/* System Status & Primary Actions */}
-      <div className="flex items-center gap-1.5 min-w-0">
+      <div className="flex flex-wrap items-center gap-1.5 min-w-0">
         <div className="flex items-center bg-[#090D14] p-0.5 rounded border border-slate-800 gap-0.5">
           <button
             id="open-mcp-gateway-modal-btn"

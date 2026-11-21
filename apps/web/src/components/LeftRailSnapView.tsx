@@ -73,7 +73,7 @@ export default function LeftRailSnapView({
   return (
     <aside
       id="left-rail-snap-view"
-      className="col-span-3 border-r border-slate-800 bg-[#0D131F] flex flex-col min-h-0 overflow-hidden p-2.5 gap-2.5"
+      className="col-span-1 lg:col-span-3 border-b lg:border-b-0 lg:border-r border-slate-800 bg-[#0D131F] flex flex-col min-h-0 lg:overflow-hidden p-2.5 gap-2.5"
     >
       {/* 1. Search & Industry Filter */}
       <section className="bg-[#101722] border border-slate-800 rounded-md p-2.5 shrink-0 space-y-2">
@@ -160,7 +160,7 @@ export default function LeftRailSnapView({
       </section>
 
       {/* 2. Ranked Topics Feed */}
-      <section className="bg-[#101722] border border-slate-800 rounded-md p-2.5 flex-1 min-h-0 flex flex-col">
+      <section className="bg-[#101722] border border-slate-800 rounded-md p-2.5 flex-1 min-h-[260px] max-h-[440px] lg:min-h-0 lg:max-h-none flex flex-col">
         <div className="flex items-center justify-between mb-2 shrink-0">
           <span className="text-[11px] font-semibold text-slate-200">
             {contextQuery.trim()

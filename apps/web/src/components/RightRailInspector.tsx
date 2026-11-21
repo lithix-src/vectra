@@ -89,9 +89,9 @@ export default function RightRailInspector(props: RightRailInspectorProps) {
   return (
     <aside
       id="right-rail-inspector"
-      className="col-span-4 border-l border-slate-800 bg-[#0D131F] flex flex-col min-h-0 overflow-hidden"
+      className="col-span-1 lg:col-span-4 border-t lg:border-t-0 lg:border-l border-slate-800 bg-[#0D131F] flex flex-col min-h-0 lg:overflow-hidden"
     >
-      <div className="h-11 shrink-0 border-b border-slate-800 bg-[#101722] px-2 flex items-center gap-1">
+      <div className="min-h-11 py-1 shrink-0 border-b border-slate-800 bg-[#101722] px-2 flex items-center gap-1 overflow-x-auto">
         <button
           id="right-tab-associations"
           type="button"
@@ -130,7 +130,7 @@ export default function RightRailInspector(props: RightRailInspectorProps) {
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-3 flex flex-col gap-3">
+      <div className="flex-1 lg:overflow-y-auto p-3 flex flex-col gap-3">
         {selectedNode && rightTab !== "copilot" && (
           <>
             <div className="bg-[#101722] border border-slate-800 rounded-md p-3 space-y-2">

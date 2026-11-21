@@ -70,7 +70,7 @@ export default function CenterWorkspacePane({
   onInspectSource,
 }: CenterWorkspacePaneProps) {
   return (
-    <main className="col-span-5 flex flex-col min-h-0 bg-[#090D14] relative">
+    <main className="col-span-1 lg:col-span-5 flex flex-col min-h-[540px] lg:min-h-0 border-b lg:border-b-0 border-slate-800 bg-[#090D14] relative">
       {/* Primary View & Scoping Toolbar (Single-Line Non-Wrapping) */}
       <div className="h-11 shrink-0 border-b border-slate-800 bg-[#101722] px-2.5 flex items-center justify-between gap-2 overflow-x-auto">
         <div className="flex items-center gap-1 bg-[#090D14] p-0.5 rounded border border-slate-800 shrink-0">
@@ -185,7 +185,7 @@ export default function CenterWorkspacePane({
         </div>
       )}
 
-      <div className="flex-1 min-h-0 relative">
+      <div className="flex-1 min-h-[420px] lg:min-h-0 relative">
         {centerMode === "graph" ? (
           <AssociativeGraphCanvas
             nodes={nodes}
