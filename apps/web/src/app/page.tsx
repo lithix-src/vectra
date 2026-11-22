@@ -6,6 +6,7 @@ import AgenticWorkflowBar from "@/components/AgenticWorkflowBar";
 import CenterWorkspacePane from "@/components/CenterWorkspacePane";
 import LeftRailSnapView from "@/components/LeftRailSnapView";
 import RightRailInspector from "@/components/RightRailInspector";
+import { ReaderSubTab } from "@/components/TopicReaderView";
 import WorkspaceHeader from "@/components/WorkspaceHeader";
 import AuthSessionModal from "@/components/modals/AuthSessionModal";
 import CollectorAndCmdkModals from "@/components/modals/CollectorAndCmdkModals";
@@ -33,8 +34,12 @@ export default function VectraAdvisoryWorkspace() {
       ? ws.nodes.filter((n) => ws.lassoNodeIds.includes(n.id))
       : (ws.visibleNodes.length > 0 ? ws.visibleNodes : ws.nodes).slice(0, 4);
 
+  const readerTab: ReaderSubTab =
+    ws.rightTab === "associations" || ws.rightTab === "notes" ? ws.rightTab : "citations";
+
   const handleAgentWorkflowRun = (questionOverride?: string) => {
     ws.setRightTab("copilot");
+    ws.setAgentDrawerOpen(true);
     if (questionOverride) ws.setCopilotQuestion(questionOverride);
     ws.handleRunCopilotQuery(questionOverride);
   };
@@ -57,7 +62,11 @@ export default function VectraAdvisoryWorkspace() {
         llmStatus={ws.llmStatus}
         collectorStatus={ws.collectorStatus}
         pptxDownloading={ws.pptxDownloading}
+        briefDownloading={ws.briefDownloading}
         hasSignedToken={hasSignedToken}
+        agentDrawerOpen={ws.agentDrawerOpen}
+        hasBriefResponse={Boolean(ws.copilotResponse)}
+        onToggleAgentDrawer={() => ws.setAgentDrawerOpen((v) => !v)}
         onOpenAuthModal={() => setAuthModalOpen(true)}
         onOpenMCPModal={() => {
           ws.fetchMCPGatewayStatus();
@@ -75,19 +84,21 @@ export default function VectraAdvisoryWorkspace() {
         onOpenCmdk={() => ws.setCmdkOpen(true)}
         onLaunchBoardroom={ws.handleLaunchBoardroomMode}
         onDownloadPptx={ws.handleDownloadPptx}
+        onDownloadBriefMarkdown={ws.handleDownloadBriefMarkdown}
       />
 
       {ws.statusToast && (
         <div
           id="vectra-status-toast"
-          className="fixed bottom-4 right-4 z-50 bg-[#101722] border border-sky-400/60 text-sky-200 px-3.5 py-2 rounded shadow-2xl text-xs font-medium flex items-center gap-2"
+          className="fixed bottom-24 right-4 z-50 bg-[#101722] border border-sky-400/60 text-sky-200 px-3.5 py-2 rounded shadow-2xl text-xs font-medium flex items-center gap-2"
         >
           <Sparkles className="w-4 h-4 text-sky-400 shrink-0" />
           <span>{ws.statusToast}</span>
         </div>
       )}
 
-      <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 lg:min-h-[max(calc(100vh-10.5rem),640px)] lg:h-[max(calc(100vh-10.5rem),640px)]">
+      {/* Clean 2-Pane Knowledge Reader (3 + 9) expanding smoothly to 3-Pane (3 + 5 + 4) when Agent Brief opens */}
+      <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 lg:min-h-[max(calc(100vh-9.5rem),540px)] lg:h-[max(calc(100vh-9.5rem),540px)]">
         <LeftRailSnapView
           nodes={ws.visibleNodes}
           totalNodeCount={ws.nodes.length}
@@ -101,10 +112,6 @@ export default function VectraAdvisoryWorkspace() {
           collectorBusyPackId={ws.collectorBusyPackId}
           onChangeContextQuery={ws.setContextQuery}
           onSelectNode={ws.setSelectedNodeId}
-          onInspectNodeAssociations={(id) => {
-            ws.setSelectedNodeId(id);
-            ws.setRightTab("associations");
-          }}
           onVerticalChange={ws.handleVerticalChange}
           onSimulateInboundNewsletter={ws.handleSimulateInboundNewsletter}
           onRunPublicCollectors={ws.handleRunPublicCollectors}
@@ -119,15 +126,24 @@ export default function VectraAdvisoryWorkspace() {
 
         <CenterWorkspacePane
           nodes={ws.visibleNodes}
+          allNodes={ws.nodes}
           edges={ws.visibleEdges}
+          allEdges={ws.edges}
+          nodeMatchMap={ws.nodeMatchMap}
           selectedNode={ws.selectedNode}
           centerMode={ws.centerMode}
+          readerTab={readerTab}
+          agentDrawerOpen={ws.agentDrawerOpen}
           variantLens={ws.variantLens}
+          activeVertical={ws.activeVertical}
+          contextQuery={ws.contextQuery}
           relationFilter={ws.relationFilter}
           lassoModeActive={ws.lassoModeActive}
           lassoNodeIds={ws.lassoNodeIds}
           connectModeSourceId={ws.connectModeSourceId}
+          weightSliderValue={ws.weightSliderValue}
           onSetCenterMode={ws.setCenterMode}
+          onSetReaderTab={(tab) => ws.setRightTab(tab)}
           onSetRelationFilter={ws.setRelationFilter}
           onToggleLassoMode={() => {
             const nextState = !ws.lassoModeActive;
@@ -152,39 +168,29 @@ export default function VectraAdvisoryWorkspace() {
             }
           }}
           onSelectNode={ws.setSelectedNodeId}
-          onUpdateLassoNodes={ws.handleUpdateLassoNodes}
-          onCreateEdgeBetween={ws.handleCreateEdgeBetween}
-          onInspectSource={() => ws.setRightTab("citations")}
-        />
-
-        <RightRailInspector
-          nodes={ws.nodes}
-          edges={ws.edges}
-          nodeMatchMap={ws.nodeMatchMap}
-          selectedNode={ws.selectedNode}
-          rightTab={ws.rightTab}
-          variantLens={ws.variantLens}
-          activeVertical={ws.activeVertical}
-          contextQuery={ws.contextQuery}
-          relationFilter={ws.relationFilter}
-          lassoNodeIds={ws.lassoNodeIds}
-          weightSliderValue={ws.weightSliderValue}
-          copilotLoading={ws.copilotLoading}
-          copilotResponse={ws.copilotResponse}
-          pptxDownloading={ws.pptxDownloading}
-          briefDownloading={ws.briefDownloading}
-          onSelectNode={ws.setSelectedNodeId}
-          onSetRightTab={ws.setRightTab}
           onWeightCommit={ws.handleWeightCommit}
           onSaveNote={ws.handleSaveNoteAndSyncWikilinks}
           onScopeNeighborhood={ws.handleScopeNeighborhood}
           onToggleLassoNode={ws.handleToggleLassoNode}
-          onCreateTypedEdge={ws.handleCreateEdgeBetween}
-          onOpenCypherModal={ws.handleOpenCypherModal}
+          onUpdateLassoNodes={ws.handleUpdateLassoNodes}
+          onCreateEdgeBetween={ws.handleCreateEdgeBetween}
+          getLensSummary={getLensSummary}
+        />
+
+        <RightRailInspector
+          open={ws.agentDrawerOpen}
+          nodes={ws.nodes}
+          lassoNodeIds={ws.lassoNodeIds}
+          variantLens={ws.variantLens}
+          copilotLoading={ws.copilotLoading}
+          copilotResponse={ws.copilotResponse}
+          pptxDownloading={ws.pptxDownloading}
+          briefDownloading={ws.briefDownloading}
+          onClose={() => ws.setAgentDrawerOpen(false)}
+          onSelectNode={ws.setSelectedNodeId}
           onRunPresetQuestion={handleAgentWorkflowRun}
           onDownloadPptx={ws.handleDownloadPptx}
           onDownloadBriefMarkdown={ws.handleDownloadBriefMarkdown}
-          getLensSummary={getLensSummary}
         />
       </div>
 
@@ -192,8 +198,6 @@ export default function VectraAdvisoryWorkspace() {
         scopedNodes={scopedNodes}
         selectedNode={ws.selectedNode}
         lassoNodeIds={ws.lassoNodeIds}
-        variantLens={ws.variantLens}
-        llmStatus={ws.llmStatus}
         copilotQuestion={ws.copilotQuestion}
         copilotLoading={ws.copilotLoading}
         onSetCopilotQuestion={ws.setCopilotQuestion}
@@ -201,11 +205,6 @@ export default function VectraAdvisoryWorkspace() {
         onToggleLassoNode={ws.handleToggleLassoNode}
         onQuickLassoSubgraph={ws.handleQuickLassoSubgraph}
         onSelectNode={ws.setSelectedNodeId}
-        onOpenIngestModal={() => ws.setIngestModalOpen(true)}
-        onOpenLLMModal={() => {
-          ws.fetchLocalLLMStatus();
-          ws.setLLMModalOpen(true);
-        }}
       />
 
       <IngestAndCypherModals
@@ -268,6 +267,7 @@ export default function VectraAdvisoryWorkspace() {
           ws.setCollectorModalOpen(true);
         }}
       />
+
       <AuthSessionModal
         open={authModalOpen}
         onClose={() => setAuthModalOpen(false)}

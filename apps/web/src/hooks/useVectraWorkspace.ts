@@ -18,6 +18,7 @@ import {
 } from "@/types/vectra";
 
 export type RightInspectorTab = "associations" | "citations" | "notes" | "copilot";
+export type CenterWorkspaceMode = "reader" | "graph" | "matrix";
 
 interface GraphApiPayload {
   nodes?: CanonicalNodeItem[];
@@ -38,9 +39,10 @@ export function useVectraWorkspace() {
   const [integrations, setIntegrations] = useState<UserIntegrationItem[]>([]);
   const [activeVertical, setActiveVertical] = useState<string>("All Verticals");
   const [variantLens, setVariantLens] = useState<VariantLens>("c_suite");
-  const [centerMode, setCenterMode] = useState<"graph" | "matrix">("graph");
+  const [centerMode, setCenterMode] = useState<CenterWorkspaceMode>("reader");
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
-  const [rightTab, setRightTab] = useState<RightInspectorTab>("associations");
+  const [rightTab, setRightTab] = useState<RightInspectorTab>("citations");
+  const [agentDrawerOpen, setAgentDrawerOpen] = useState<boolean>(false);
 
   // Target Context Expression & Association Relation Filter
   const [contextQuery, setContextQuery] = useState<string>("");
@@ -258,7 +260,8 @@ export function useVectraWorkspace() {
     setLassoNodeIds(ids);
     setLassoModeActive(false);
     setRightTab("copilot");
-    triggerToast(`Lassoed ${ids.length} Canonical Node(s) into Subgraph Co-Pilot RAG context`);
+    setAgentDrawerOpen(true);
+    triggerToast(`Scoped ${ids.length} topic(s) into Agent Brief`);
   };
 
   const handleToggleLassoNode = (nodeId: string) => {
@@ -272,7 +275,8 @@ export function useVectraWorkspace() {
     const scoped = Array.from(new Set([focalNodeId, ...neighborIds]));
     setLassoNodeIds(scoped);
     setRightTab("copilot");
-    triggerToast(`Scoped 1-hop associative neighborhood (${scoped.length} nodes) into Co-Pilot`);
+    setAgentDrawerOpen(true);
+    triggerToast(`Scoped ${scoped.length} related topics into Agent Brief`);
   };
 
   const handleQuickLassoSubgraph = () => {
@@ -280,7 +284,8 @@ export function useVectraWorkspace() {
     const topIds = sourcePool.slice(0, Math.min(4, sourcePool.length)).map((n) => n.id);
     setLassoNodeIds(topIds);
     setRightTab("copilot");
-    triggerToast(`Lassoed ${topIds.length} context-matched nodes into Subgraph Co-Pilot`);
+    setAgentDrawerOpen(true);
+    triggerToast(`Scoped top ${topIds.length} topics into Agent Brief`);
   };
 
   return {
@@ -288,6 +293,7 @@ export function useVectraWorkspace() {
     activeVertical, variantLens, setVariantLens,
     contextQuery, setContextQuery, relationFilter, setRelationFilter,
     centerMode, setCenterMode, selectedNode, setSelectedNodeId, rightTab, setRightTab,
+    agentDrawerOpen, setAgentDrawerOpen,
     lassoModeActive, setLassoModeActive, lassoNodeIds, connectModeSourceId, setConnectModeSourceId,
     weightSliderValue, cmdkOpen, setCmdkOpen, statusToast, triggerToast,
     ingestModalOpen, setIngestModalOpen,

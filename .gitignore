@@ -9,13 +9,15 @@ __pycache__/
 *.egg-info/
 .eggs/
 
-# Next.js / Turbo
+# Next.js / Turbo / Playwright
 .next/
 out/
 build/
 dist/
 .turbo/
 *.tsbuildinfo
+test-results/
+playwright-report/
 
 # Local Databases & Env
 *.db

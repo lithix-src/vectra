@@ -12,8 +12,6 @@ body {
   color: #F1F5F9;
   font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   min-height: 100%;
-  overflow-x: auto;
-  overflow-y: auto;
 }
 
 /* Custom subtle scrollbars for 3-pane executive workspace */

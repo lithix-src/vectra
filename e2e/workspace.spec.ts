@@ -1,9 +1,16 @@
 import { expect, test } from "@playwright/test";
+import path from "path";
 
 const BASE_URL = process.env.VECTRA_E2E_URL || "http://127.0.0.1:3000";
+const SCREENSHOT_DIR = process.env.VECTRA_E2E_SCREENSHOT_DIR || "";
 
-test.describe("VECTRA Knowledge Base Workspace E2E", () => {
-  test("loads Erik's 9 nodes with zero uncaught page errors and core landmarks", async ({
+async function maybeSnap(page: import("@playwright/test").Page, name: string) {
+  if (!SCREENSHOT_DIR) return;
+  await page.screenshot({ path: path.join(SCREENSHOT_DIR, `${name}.png`), fullPage: false });
+}
+
+test.describe("VECTRA Simplified 2-Pane Knowledge Base E2E", () => {
+  test("loads clean 2-pane Topic Reader with 9 topics, zero page errors, and tucked power tools", async ({
     page,
   }) => {
     const pageErrors: string[] = [];
@@ -15,17 +22,25 @@ test.describe("VECTRA Knowledge Base Workspace E2E", () => {
     await expect(topicCards).toHaveCount(9, { timeout: 15_000 });
     await expect(page.locator("#left-rail-snap-view")).toContainText("9 of 9 topics");
 
+    // Clean 2-pane default: Topic Reader + Evidence visible; Agent Brief & graph tools hidden
     const landmarks = [
       "#left-rail-snap-view",
-      "#right-rail-inspector",
+      "#topic-reader-view",
+      "#verified-citation-drawer",
       "#agentic-workflow-dock",
       "#target-context-expression-input",
       "#open-ingest-signal-modal-btn",
+      "#open-system-menu-btn",
+      "#sort-mode-ranked-btn",
+      "#sort-mode-latest-btn",
     ];
     for (const selector of landmarks) {
       await expect(page.locator(selector)).toBeVisible();
     }
+    await expect(page.locator("#right-rail-inspector")).toBeHidden();
+    await expect(page.locator("#graph-mode-tools")).toBeHidden();
 
+    await maybeSnap(page, "01-desktop-clean-2pane");
     expect(pageErrors).toEqual([]);
   });
 
@@ -77,37 +92,43 @@ test.describe("VECTRA Knowledge Base Workspace E2E", () => {
       await promptInput.fill("Verify responsive dock input");
       await expect(promptInput).toHaveValue("Verify responsive dock input");
       await expect(dock.locator("#run-subgraph-copilot-btn")).toBeEnabled();
+      if (vp.width === 800) {
+        await maybeSnap(page, "02-responsive-scroll-800x600");
+      }
       await promptInput.fill("");
     }
   });
 
-  test("switches perspectives, filters Knowledge Library by SR 11-7, and runs Executive Brief workflow", async ({
+  test("switches perspectives, filters library, and slides open Agent Brief on Executive Brief", async ({
     page,
   }) => {
     await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
     const topicCards = page.locator('[id^="snap-node-card-"]');
     await expect(topicCards).toHaveCount(9, { timeout: 15_000 });
 
-    const rightInspector = page.locator("#right-rail-inspector");
+    const reader = page.locator("#topic-reader-view");
 
-    // 1. Reading perspective switching: Architect -> Skeptic -> Executive
+    // 1. Perspective switching updates Topic Reader cleanly
     await page.locator("#lens-btn-cto").click();
     await expect(page.locator("#lens-btn-cto")).toHaveClass(/bg-emerald-500/);
-    await expect(rightInspector).toContainText("Architecture View");
+    await expect(reader).toContainText("Architecture View");
 
     await page.locator("#lens-btn-contrarian").click();
     await expect(page.locator("#lens-btn-contrarian")).toHaveClass(/bg-rose-500/);
-    await expect(rightInspector).toContainText("Skeptic View");
+    await expect(reader).toContainText("Skeptic View");
 
     await page.locator("#lens-btn-c_suite").click();
     await expect(page.locator("#lens-btn-c_suite")).toHaveClass(/bg-sky-500/);
-    await expect(rightInspector).toContainText("Executive Summary");
+    await expect(reader).toContainText("Executive Summary");
 
-    // 2. Knowledge Library search filter ("SR 11-7")
+    // 2. Ranked vs Latest toggle & search filtering ("SR 11-7")
+    await page.locator("#sort-mode-latest-btn").click();
+    await expect(page.locator("#sort-mode-latest-btn")).toHaveClass(/bg-emerald-500/);
+    await page.locator("#sort-mode-ranked-btn").click();
+
     const searchInput = page.locator("#target-context-expression-input");
     await searchInput.fill("SR 11-7");
-    await expect(page.locator("#left-rail-snap-view")).toContainText("Matching Topics");
-
+    await expect(page.locator("#left-rail-snap-view")).toContainText("matching");
     const filteredCount = await topicCards.count();
     expect(filteredCount).toBeGreaterThanOrEqual(1);
     expect(filteredCount).toBeLessThan(9);
@@ -115,44 +136,73 @@ test.describe("VECTRA Knowledge Base Workspace E2E", () => {
     await searchInput.fill("");
     await expect(topicCards).toHaveCount(9);
 
-    // 3. 1-click bottom Agentic Workflow ("Executive Brief") -> Right Sidebar response
+    // 3. Bottom Agentic Workflow slides open Right Agent Brief drawer
     await page
       .locator("#agentic-workflow-dock")
       .getByRole("button", { name: "Executive Brief" })
       .click();
 
-    const structuredResponse = rightInspector.locator("#copilot-structured-response");
+    const drawer = page.locator("#right-rail-inspector");
+    await expect(drawer).toBeVisible();
+    const structuredResponse = drawer.locator("#copilot-structured-response");
     await expect(structuredResponse).toBeVisible({ timeout: 25_000 });
     await expect(structuredResponse).toContainText("Bottom-Line Synthesis");
     const responseText = (await structuredResponse.textContent()) || "";
     expect(responseText.trim().length).toBeGreaterThan(40);
+    await maybeSnap(page, "03-agent-brief-drawer");
+
+    // Close drawer cleanly to return to 2-pane view
+    await page.locator("#close-agent-brief-drawer-btn").click();
+    await expect(drawer).toBeHidden();
   });
 
-  test("opens and closes Local LLM, MCP Gateway, and Collector Scheduler system modals", async ({
+  test("reveals Knowledge Map tools on demand and opens System menu modals including Auth HMAC", async ({
     page,
   }) => {
     await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
     await expect(page.locator("#left-rail-snap-view")).toBeVisible({ timeout: 15_000 });
 
-    // Local LLM Config Modal
+    // Opt-in Knowledge Map reveals graph tools
+    await page.locator("#mode-switch-graph-btn").click();
+    await expect(page.locator("#graph-mode-tools")).toBeVisible();
+    await page.locator("#mode-switch-reader-btn").click();
+    await expect(page.locator("#graph-mode-tools")).toBeHidden();
+
+    // Local LLM Config Modal via System menu
+    await page.locator("#open-system-menu-btn").click();
     await page.locator("#open-local-llm-modal-btn").click();
     const llmModal = page.locator("#local-llm-config-modal");
     await expect(llmModal).toBeVisible();
     await llmModal.getByRole("button", { name: "Cancel" }).click();
     await expect(llmModal).toBeHidden();
 
-    // Zero-Trust MCP Gateway Modal
+    // Zero-Trust MCP Gateway Modal via System menu
+    await page.locator("#open-system-menu-btn").click();
     await page.locator("#open-mcp-gateway-modal-btn").click();
     const mcpModal = page.locator("#mcp-gateway-modal");
     await expect(mcpModal).toBeVisible();
     await mcpModal.locator("button").first().click();
     await expect(mcpModal).toBeHidden();
 
-    // Enterprise Collector Scheduler Modal
+    // Enterprise Collector Scheduler Modal via System menu
+    await page.locator("#open-system-menu-btn").click();
     await page.locator("#open-collector-scheduler-modal-btn").click();
     const collectorModal = page.locator("#collector-scheduler-modal");
     await expect(collectorModal).toBeVisible();
     await page.locator("#close-collector-scheduler-modal-btn").click();
     await expect(collectorModal).toBeHidden();
+
+    // Tenant Auth Session Modal (HMAC-SHA256 Bearer mint & clear) via System menu
+    await page.locator("#open-system-menu-btn").click();
+    await page.locator("#open-auth-session-modal-btn").click();
+    const authModal = page.locator("#auth-session-modal");
+    await expect(authModal).toBeVisible();
+    await page.locator("#mint-auth-token-btn").click();
+    await expect(authModal).toContainText("Signed Token Active", { timeout: 10_000 });
+    await maybeSnap(page, "04-auth-session-active");
+    await page.locator("#clear-auth-token-btn").click();
+    await expect(authModal).toContainText("Dev Mode (No Token)");
+    await authModal.locator("button").first().click();
+    await expect(authModal).toBeHidden();
   });
 });
