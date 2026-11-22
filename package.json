@@ -11,6 +11,8 @@
     "clean": "uv run python scripts/vectra_cli.py clean",
     "review": "uv run python scripts/vectra_cli.py review",
     "test": "uv run python scripts/vectra_cli.py test",
+    "test:e2e": "pnpm exec playwright test --config=e2e/playwright.config.ts",
+    "setup:e2e": "pnpm exec playwright install chromium",
     "check": "uv run python scripts/vectra_cli.py review && uv run python scripts/vectra_cli.py test",
     "instantiate": "uv run python scripts/vectra_cli.py instantiate",
     "py:setup": "uv run python scripts/vectra_cli.py setup",
@@ -23,6 +25,7 @@
     "deploy:down": "uv run python scripts/vectra_cli.py deploy-down"
   },
   "devDependencies": {
+    "@playwright/test": "^1.52.0",
     "turbo": "^2.3.3",
     "typescript": "^5.7.2"
   }

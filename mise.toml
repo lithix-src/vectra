@@ -105,9 +105,15 @@ dir = "apps/web"
 sources = ["src/lib/**/*.ts", "tests/**/*.test.ts"]
 run = "node --test tests/*.test.ts"
 
+[tasks."setup:e2e"]
+description = "Install Playwright Chromium browser binary for local E2E runs"
+depends = ["setup:web"]
+run = "pnpm exec playwright install chromium"
+
 [tasks."test:e2e"]
 description = "Run Playwright responsive browser E2E suite against VECTRA_E2E_URL"
-run = "npx --yes playwright test --config=e2e/playwright.config.ts"
+depends = ["setup:web"]
+run = "pnpm exec playwright test --config=e2e/playwright.config.ts"
 
 [tasks."build:web"]
 description = "Run production Next.js 15 build check on @vectra/web"
