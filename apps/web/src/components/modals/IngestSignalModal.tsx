@@ -40,7 +40,7 @@ export function IngestSignalModal({
     "https://stratechery.com/2026/deterministic-banking-agents-audit/"
   );
   const [ingestSourceName, setIngestSourceName] = useState<string>(
-    "Stratechery Executive Dispatch (Field Telemetry)"
+    "Stratechery Executive Dispatch"
   );
   const [ingestLicense, setIngestLicense] = useState<"subscriber_licensed" | "public">(
     "subscriber_licensed"
@@ -74,12 +74,12 @@ export function IngestSignalModal({
       });
       const clusterResult = data.cluster_result || data;
       const actionLabel = clusterResult?.clustered_into_existing
-        ? `Clustered into existing Canonical Node "${clusterResult.node_title}" (cosine ${clusterResult.cosine_similarity})`
-        : `Created new Canonical Node "${clusterResult?.node_title || ingestTitle}"`;
-      await onSignalIngested(clusterResult?.node_id, `Ingested Signal: ${actionLabel}`);
+        ? `Merged into "${clusterResult.node_title}" (similarity ${clusterResult.cosine_similarity})`
+        : `Created topic "${clusterResult?.node_title || ingestTitle}"`;
+      await onSignalIngested(clusterResult?.node_id, `Knowledge added: ${actionLabel}`);
       onClose();
     } catch (err) {
-      onTriggerToast(`Failed to ingest signal: ${getErrorMessage(err)}`);
+      onTriggerToast(`Failed to add knowledge: ${getErrorMessage(err)}`);
     } finally {
       setIngestSubmitting(false);
     }
@@ -92,29 +92,30 @@ export function IngestSignalModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg bg-[#101722] border border-sky-500/40 rounded-lg shadow-2xl overflow-hidden"
+        className="w-full max-w-xl bg-[#101722] border border-sky-500/40 rounded-xl shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3 bg-[#0D131F]">
+        <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3.5 bg-[#0D131F]">
           <div className="flex items-center gap-2">
             <PlusCircle className="w-4 h-4 text-sky-400" />
-            <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-slate-100">
-              Ingest Primary Intelligence Signal (14-Day Canonical Clustering)
-            </h3>
+            <h3 className="text-sm font-semibold text-slate-100">Add Knowledge Entry</h3>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="text-slate-400 hover:text-slate-200 p-1 rounded bg-slate-800/80"
+            className="text-slate-400 hover:text-slate-200 p-1 rounded-md hover:bg-slate-800 transition"
           >
-            <X className="w-3.5 h-3.5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        <form onSubmit={handleIngestCustomSignal} className="p-4 space-y-3 text-xs">
+        <form onSubmit={handleIngestCustomSignal} className="p-5 space-y-3.5 text-xs">
           <div>
-            <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">
-              Signal / Topic Title
+            <label
+              htmlFor="ingest-signal-title-input"
+              className="block text-[11px] font-medium text-slate-300 mb-1"
+            >
+              Topic or Signal Title
             </label>
             <input
               id="ingest-signal-title-input"
@@ -122,13 +123,16 @@ export function IngestSignalModal({
               required
               value={ingestTitle}
               onChange={(e) => setIngestTitle(e.target.value)}
-              className="w-full bg-[#090D14] border border-slate-700 focus:border-sky-400 rounded px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none"
+              className="w-full bg-[#090D14] border border-slate-700 focus:border-sky-400 rounded-md px-3 py-2 text-xs text-slate-100 focus:outline-none"
             />
           </div>
 
           <div>
-            <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">
-              Verbatim Pull-Quote (`exact_quote`)
+            <label
+              htmlFor="ingest-signal-quote-input"
+              className="block text-[11px] font-medium text-slate-300 mb-1"
+            >
+              Key Quote or Finding
             </label>
             <textarea
               id="ingest-signal-quote-input"
@@ -136,14 +140,17 @@ export function IngestSignalModal({
               required
               value={ingestQuote}
               onChange={(e) => setIngestQuote(e.target.value)}
-              className="w-full bg-[#090D14] border border-slate-700 focus:border-sky-400 rounded px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none leading-relaxed"
+              className="w-full bg-[#090D14] border border-slate-700 focus:border-sky-400 rounded-md px-3 py-2 text-xs text-slate-100 focus:outline-none leading-relaxed"
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">
-                Primary Source Name
+              <label
+                htmlFor="ingest-signal-source-input"
+                className="block text-[11px] font-medium text-slate-300 mb-1"
+              >
+                Source Publication
               </label>
               <input
                 id="ingest-signal-source-input"
@@ -151,12 +158,15 @@ export function IngestSignalModal({
                 required
                 value={ingestSourceName}
                 onChange={(e) => setIngestSourceName(e.target.value)}
-                className="w-full bg-[#090D14] border border-slate-700 focus:border-sky-400 rounded px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none"
+                className="w-full bg-[#090D14] border border-slate-700 focus:border-sky-400 rounded-md px-3 py-2 text-xs text-slate-100 focus:outline-none"
               />
             </div>
             <div>
-              <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">
-                Direct Verification URL
+              <label
+                htmlFor="ingest-signal-url-input"
+                className="block text-[11px] font-medium text-slate-300 mb-1"
+              >
+                Source URL
               </label>
               <input
                 id="ingest-signal-url-input"
@@ -164,15 +174,18 @@ export function IngestSignalModal({
                 required
                 value={ingestUrl}
                 onChange={(e) => setIngestUrl(e.target.value)}
-                className="w-full bg-[#090D14] border border-slate-700 focus:border-sky-400 rounded px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none font-mono"
+                className="w-full bg-[#090D14] border border-slate-700 focus:border-sky-400 rounded-md px-3 py-2 text-xs text-slate-100 focus:outline-none font-mono"
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">
-                Provenance License
+              <label
+                htmlFor="ingest-signal-license-select"
+                className="block text-[11px] font-medium text-slate-300 mb-1"
+              >
+                Source Type
               </label>
               <select
                 id="ingest-signal-license-select"
@@ -180,16 +193,19 @@ export function IngestSignalModal({
                 onChange={(e) =>
                   setIngestLicense(e.target.value as "subscriber_licensed" | "public")
                 }
-                className="w-full bg-[#090D14] border border-slate-700 rounded px-2 py-1.5 text-xs font-mono text-slate-100"
+                className="w-full bg-[#090D14] border border-slate-700 rounded-md px-2.5 py-2 text-xs text-slate-100"
               >
-                <option value="subscriber_licensed">subscriber_licensed</option>
-                <option value="public">public</option>
+                <option value="subscriber_licensed">Subscriber</option>
+                <option value="public">Public</option>
               </select>
             </div>
 
             <div>
-              <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">
-                RLS Visibility Scope
+              <label
+                htmlFor="ingest-signal-visibility-select"
+                className="block text-[11px] font-medium text-slate-300 mb-1"
+              >
+                Visibility
               </label>
               <select
                 id="ingest-signal-visibility-select"
@@ -197,23 +213,26 @@ export function IngestSignalModal({
                 onChange={(e) =>
                   setIngestVisibility(e.target.value as "user_private" | "org_private" | "global")
                 }
-                className="w-full bg-[#090D14] border border-slate-700 rounded px-2 py-1.5 text-xs font-mono text-slate-100"
+                className="w-full bg-[#090D14] border border-slate-700 rounded-md px-2.5 py-2 text-xs text-slate-100"
               >
-                <option value="user_private">user_private</option>
-                <option value="org_private">org_private</option>
-                <option value="global">global</option>
+                <option value="user_private">Private (Only Me)</option>
+                <option value="org_private">Organization</option>
+                <option value="global">Global</option>
               </select>
             </div>
 
             <div>
-              <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">
-                Industry Vertical
+              <label
+                htmlFor="ingest-signal-vertical-select"
+                className="block text-[11px] font-medium text-slate-300 mb-1"
+              >
+                Sector
               </label>
               <select
                 id="ingest-signal-vertical-select"
                 value={ingestVertical}
                 onChange={(e) => setIngestVertical(e.target.value)}
-                className="w-full bg-[#090D14] border border-slate-700 rounded px-2 py-1.5 text-xs font-mono text-slate-100"
+                className="w-full bg-[#090D14] border border-slate-700 rounded-md px-2.5 py-2 text-xs text-slate-100"
               >
                 {VERTICAL_LIST.filter((v) => v !== "All Verticals").map((vert) => (
                   <option key={vert} value={vert}>
@@ -224,11 +243,11 @@ export function IngestSignalModal({
             </div>
           </div>
 
-          <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-800">
+          <div className="pt-3 flex items-center justify-end gap-2 border-t border-slate-800">
             <button
               type="button"
               onClick={onClose}
-              className="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-xs font-mono text-slate-300"
+              className="px-3 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-300 transition"
             >
               Cancel
             </button>
@@ -236,9 +255,9 @@ export function IngestSignalModal({
               id="submit-ingest-signal-btn"
               type="submit"
               disabled={ingestSubmitting}
-              className="px-4 py-1.5 rounded bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs font-mono uppercase tracking-wider"
+              className="px-4 py-1.5 rounded-md bg-sky-500 hover:bg-sky-400 disabled:opacity-50 text-slate-950 font-semibold text-xs transition"
             >
-              {ingestSubmitting ? "Clustering (Cosine > 0.84)..." : "Ingest & Cluster Signal"}
+              {ingestSubmitting ? "Saving & Matching..." : "Save to Knowledge Base"}
             </button>
           </div>
         </form>

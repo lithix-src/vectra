@@ -28,8 +28,7 @@ interface PresentSessionPayload {
   session_id: string;
 }
 
-const DEFAULT_COPILOT_QUESTION =
-  "Synthesize the audited production ROI, p99 latency architecture, and SR 11-7 / EU AI Act governance risks across this lassoed subgraph.";
+const DEFAULT_COPILOT_QUESTION = "";
 
 export function useVectraDeliverables({
   nodes,

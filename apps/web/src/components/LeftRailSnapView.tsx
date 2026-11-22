@@ -159,7 +159,7 @@ export default function LeftRailSnapView({
         {filtersOpen && (
           <div
             id="library-filters-drawer"
-            className="bg-[#111927] border border-slate-800 rounded-lg p-2.5 space-y-2.5"
+            className="bg-[#111927] border border-slate-800 rounded-lg p-2.5 space-y-2.5 max-h-[46vh] overflow-y-auto"
           >
             <div>
               <div className="text-[10px] font-medium text-slate-400 mb-1">Quick Topics</div>

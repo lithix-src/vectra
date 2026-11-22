@@ -19,7 +19,7 @@
 | File | Primary Export | Responsibility |
 | :--- | :--- | :--- |
 | [`src/app/page.tsx`](./src/app/page.tsx) | `VectraAdvisoryWorkspace` | Declarative composition of header, 3 panes, workspace hooks, and modals. |
-| [`src/app/present/[sessionId]/page.tsx`](./src/app/present/%5BsessionId%5D/page.tsx) | `BoardroomPresentationPage` | Dual-window `BroadcastChannel` Boardroom Projection & Private Speaker Console (`?role=presenter`). |
+| [`src/app/present/[sessionId]/page.tsx`](./src/app/present/%5BsessionId%5D/page.tsx) | `BoardroomPresentationPage` | Responsive dual-window `BroadcastChannel` Boardroom Projection & Private Speaker Console (`?role=presenter`) using strict-auth `vectraFetch`/`vectraFetchBlob`. |
 | [`src/lib/apiClient.ts`](./src/lib/apiClient.ts) | `vectraFetch`, `vectraFetchBlob`, `VectraApiError` | Centralized typed API client appending default tenant params (`tenant_user_id`, `tenant_org_id`), optional `Authorization: Bearer` header (`vectra_auth_token`), and structured error reporting. |
 | [`src/lib/contextMatcher.ts`](./src/lib/contextMatcher.ts) | `evaluateNodeContextMatch`, `getNodeAssociations` | Multi-facet context expression matcher (Title, Lens Thesis, Claims, Citations, Notes, Edge Rationales, Verticals) & 1-hop association resolver. |
 | [`src/lib/knowledgeSort.ts`](./src/lib/knowledgeSort.ts) | `getLatestSourceTimestamp`, `formatRelativeFreshness`, `sortKnowledgeNodes` | Pure non-mutating Knowledge Base sorting (`Ranked` by composite score vs. `Latest` by newest citation `published_at`) and relative freshness badge formatting. |

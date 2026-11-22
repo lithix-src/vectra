@@ -2,15 +2,17 @@
 
 import React, { useMemo } from "react";
 import {
-  ReactFlow,
   Background,
+  Edge,
   MarkerType,
   Node,
-  Edge,
+  Position,
+  ReactFlow,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
+import { AlertTriangle, ExternalLink, ShieldCheck, Sparkles } from "lucide-react";
+import { LENS_HUMAN_LABEL } from "@/lib/copilotFormatting";
 import { CanonicalNodeItem, NodeSourceItem, VariantLens } from "@/types/vectra";
-import { ExternalLink, ShieldCheck, AlertTriangle, Sparkles } from "lucide-react";
 
 interface VariantDiffMatrixProps {
   nodes: CanonicalNodeItem[];
@@ -35,16 +37,16 @@ export default function VariantDiffMatrix({
     const fNodes: Node[] = [
       {
         id: "claim-vendor",
-        position: { x: 25, y: 35 },
+        sourcePosition: Position.Right,
+        targetPosition: Position.Left,
+        position: { x: 16, y: 36 },
         data: {
           label: (
             <div className="text-left p-1">
-              <div className="text-[10px] font-mono uppercase tracking-wider text-amber-400 mb-1">
-                1. VENDOR MARKETING CLAIM
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-amber-400 mb-1">
+                1. Vendor Claim
               </div>
-              <div className="text-xs text-slate-200 leading-snug">
-                {focusNode.claim_vendor}
-              </div>
+              <div className="text-xs text-slate-200 leading-snug">{focusNode.claim_vendor}</div>
             </div>
           ),
         },
@@ -52,22 +54,22 @@ export default function VariantDiffMatrix({
           background: "#101722",
           color: "#F8FAFC",
           border: "1px solid #F59E0B",
-          borderRadius: "6px",
-          width: 260,
+          borderRadius: "8px",
+          width: 265,
         },
       },
       {
         id: "claim-builder",
-        position: { x: 335, y: 35 },
+        sourcePosition: Position.Right,
+        targetPosition: Position.Left,
+        position: { x: 350, y: 36 },
         data: {
           label: (
             <div className="text-left p-1">
-              <div className="text-[10px] font-mono uppercase tracking-wider text-rose-400 mb-1">
-                2. BUILDER FIELD REALITY (CONTRARIAN)
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-rose-400 mb-1">
+                2. Builder Field Reality
               </div>
-              <div className="text-xs text-slate-200 leading-snug">
-                {focusNode.claim_builder}
-              </div>
+              <div className="text-xs text-slate-200 leading-snug">{focusNode.claim_builder}</div>
             </div>
           ),
         },
@@ -75,18 +77,20 @@ export default function VariantDiffMatrix({
           background: "#101722",
           color: "#F8FAFC",
           border: "1px solid #F43F5E",
-          borderRadius: "6px",
+          borderRadius: "8px",
           width: 280,
         },
       },
       {
         id: "claim-production",
-        position: { x: 665, y: 35 },
+        sourcePosition: Position.Right,
+        targetPosition: Position.Left,
+        position: { x: 700, y: 36 },
         data: {
           label: (
             <div className="text-left p-1">
-              <div className="text-[10px] font-mono uppercase tracking-wider text-emerald-400 mb-1">
-                3. AUDITED ENTERPRISE PRODUCTION PROOF
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-emerald-400 mb-1">
+                3. Production Proof
               </div>
               <div className="text-xs text-slate-200 leading-snug">
                 {focusNode.claim_production}
@@ -98,7 +102,7 @@ export default function VariantDiffMatrix({
           background: "#101722",
           color: "#F8FAFC",
           border: "1px solid #10B981",
-          borderRadius: "6px",
+          borderRadius: "8px",
           width: 280,
         },
       },
@@ -109,20 +113,26 @@ export default function VariantDiffMatrix({
         id: "e-vendor-builder",
         source: "claim-vendor",
         target: "claim-builder",
-        label: "STRESS-TESTED BY",
+        label: "Stress-tested",
         animated: true,
         style: { stroke: "#F43F5E", strokeWidth: 1.8 },
-        labelStyle: { fill: "#F43F5E", fontSize: 9, fontWeight: 700 },
+        labelStyle: { fill: "#FDA4AF", fontSize: 10, fontWeight: 600 },
+        labelBgStyle: { fill: "#0B101B", fillOpacity: 0.94 },
+        labelBgPadding: [6, 3],
+        labelBgBorderRadius: 4,
         markerEnd: { type: MarkerType.ArrowClosed, color: "#F43F5E" },
       },
       {
         id: "e-builder-prod",
         source: "claim-builder",
         target: "claim-production",
-        label: "PRODUCTION GATED",
+        label: "Verified",
         animated: true,
         style: { stroke: "#10B981", strokeWidth: 1.8 },
-        labelStyle: { fill: "#10B981", fontSize: 9, fontWeight: 700 },
+        labelStyle: { fill: "#6EE7B7", fontSize: 10, fontWeight: 600 },
+        labelBgStyle: { fill: "#0B101B", fillOpacity: 0.94 },
+        labelBgPadding: [6, 3],
+        labelBgBorderRadius: 4,
         markerEnd: { type: MarkerType.ArrowClosed, color: "#10B981" },
       },
     ];
@@ -135,48 +145,44 @@ export default function VariantDiffMatrix({
       id="variant-diff-matrix-view"
       className="flex flex-col w-full h-full bg-[#090D14] overflow-y-auto"
     >
-      {/* Top Interactive @xyflow/react Variant Pipeline Canvas */}
+      {/* Top 3-Stage Evidence Verification Flow */}
       <div className="h-52 min-h-[208px] w-full border-b border-slate-800 relative bg-[#0B101B]">
-        <div className="absolute top-2 left-3 z-10 flex items-center gap-2 bg-[#101722]/90 border border-slate-800 px-2.5 py-1 rounded text-xs">
-          <span className="font-mono text-[11px] text-sky-400 uppercase">
-            @xyflow/react Variant Pipeline:
-          </span>
-          <span className="font-semibold text-slate-200 truncate max-w-md">
-            {focusNode?.title}
-          </span>
+        <div className="absolute top-2.5 left-3 z-10 flex items-center gap-2 bg-[#101722]/95 border border-slate-800 px-2.5 py-1 rounded-md text-xs">
+          <span className="text-[11px] font-semibold text-sky-400">Evidence Flow:</span>
+          <span className="font-medium text-slate-200 truncate max-w-md">{focusNode?.title}</span>
         </div>
         <ReactFlow
           nodes={flowNodes}
           edges={flowEdges}
           fitView
-          fitViewOptions={{ padding: 0.18 }}
+          fitViewOptions={{ padding: 0.2 }}
           proOptions={{ hideAttribution: true }}
         >
           <Background color="#1E293B" gap={18} />
         </ReactFlow>
       </div>
 
-      {/* Synchronized Side-by-Side Variant Comparison Table */}
-      <div className="p-3 flex-1">
-        <div className="flex items-center justify-between gap-2 mb-2.5">
+      {/* Responsive Side-by-Side Comparison Matrix */}
+      <div className="p-4 flex-1">
+        <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
           <div>
-            <h2 className="text-xs font-semibold text-slate-100 uppercase tracking-wider font-mono">
-              Synchronized Variant Diff Matrix — Claim vs. Reality vs. Proof
+            <h2 className="text-xs font-semibold text-slate-100">
+              Evidence Matrix — Vendor Claim vs. Builder Reality vs. Production Proof
             </h2>
             <p className="text-[11px] text-slate-400">
-              Click any row to focus node or click provenance pills to inspect primary quotes.
+              Select a row to focus the flow above, or click any source badge to read its verified quote.
             </p>
           </div>
-          <span className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 font-mono text-[10px] text-sky-400 shrink-0">
-            Lens: {variantLens.toUpperCase()}
+          <span className="px-2.5 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-[11px] text-sky-300 shrink-0">
+            {LENS_HUMAN_LABEL[variantLens]}
           </span>
         </div>
 
-        <div className="border border-slate-800 rounded-md overflow-hidden">
-          <table className="w-full table-fixed text-left border-collapse text-[11px]">
+        <div className="border border-slate-800 rounded-lg overflow-x-auto">
+          <table className="w-full min-w-[720px] table-fixed text-left border-collapse text-[11.5px]">
             <thead>
-              <tr className="bg-[#101722] border-b border-slate-800 text-[10px] font-mono uppercase text-slate-400">
-                <th className="p-2.5 w-[21%]">Node & Score</th>
+              <tr className="bg-[#101722] border-b border-slate-800 text-[10.5px] font-semibold text-slate-400">
+                <th className="p-2.5 w-[21%]">Topic & Score</th>
                 <th className="p-2.5 w-[24%] text-amber-400">
                   <span className="inline-flex items-center gap-1">
                     <Sparkles className="w-3 h-3 shrink-0" /> Vendor Claim
@@ -208,12 +214,12 @@ export default function VariantDiffMatrix({
                     }`}
                   >
                     <td className="p-3 align-top">
-                      <div className="font-semibold text-slate-100 leading-snug mb-1">
+                      <div className="font-semibold text-slate-100 leading-snug mb-1.5">
                         {node.title}
                       </div>
-                      <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
+                      <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10.5px]">
                         <span className="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">
-                          Score: {node.composite_score}
+                          {node.composite_score}
                         </span>
                         <span className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">
                           {node.consultant_weight}x
@@ -240,7 +246,7 @@ export default function VariantDiffMatrix({
                               onSelectNode(node.id);
                               onInspectSource(src);
                             }}
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono border transition ${
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium border transition ${
                               src.provenance_license === "subscriber_licensed"
                                 ? "bg-amber-500/15 text-amber-300 border-amber-500/40 hover:bg-amber-500/25"
                                 : "bg-emerald-500/15 text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/25"
@@ -248,10 +254,10 @@ export default function VariantDiffMatrix({
                           >
                             <span>
                               {src.provenance_license === "subscriber_licensed"
-                                ? "[Subscriber]"
-                                : "[Public]"}
+                                ? "Subscriber"
+                                : "Public"}
                             </span>
-                            <span>{src.author_handle}</span>
+                            <span className="font-mono opacity-80">{src.author_handle}</span>
                             <ExternalLink className="w-2.5 h-2.5" />
                           </button>
                         ))}
