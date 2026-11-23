@@ -44,6 +44,61 @@ test.describe("VECTRA Simplified 2-Pane Knowledge Base E2E", () => {
     expect(pageErrors).toEqual([]);
   });
 
+  test("scrolls Library and Article panes independently without affecting each other", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 820 });
+    await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
+    await expect(page.locator('[id^="snap-node-card-"]')).toHaveCount(9, { timeout: 15_000 });
+
+    const lib = page.locator("#left-library-scroll-list");
+    const reader = page.locator("#topic-reader-view");
+    await expect(lib).toBeVisible();
+    await expect(reader).toBeVisible();
+
+    // Verify both panes have independent internal scroll overflow
+    const overflow = await page.evaluate(() => {
+      const l = document.getElementById("left-library-scroll-list")!;
+      const r = document.getElementById("topic-reader-view")!;
+      return {
+        libCanScroll: l.scrollHeight > l.clientHeight,
+        readerCanScroll: r.scrollHeight > r.clientHeight,
+      };
+    });
+    expect(overflow.libCanScroll).toBe(true);
+    expect(overflow.readerCanScroll).toBe(true);
+
+    // 1. Wheel-scroll inside Left Library -> Library moves, Article & Window stay at 0
+    const libBox = (await lib.boundingBox())!;
+    await page.mouse.move(libBox.x + libBox.width / 2, libBox.y + libBox.height / 2);
+    await page.mouse.wheel(0, 420);
+    await page.waitForTimeout(150);
+
+    const afterLibScroll = await page.evaluate(() => ({
+      libTop: document.getElementById("left-library-scroll-list")!.scrollTop,
+      readerTop: document.getElementById("topic-reader-view")!.scrollTop,
+      winTop: window.scrollY,
+    }));
+    expect(afterLibScroll.libTop).toBeGreaterThan(100);
+    expect(afterLibScroll.readerTop).toBe(0);
+    expect(afterLibScroll.winTop).toBe(0);
+
+    // 2. Wheel-scroll inside Article Reader -> Article moves, Library keeps its exact scrollTop
+    const readerBox = (await reader.boundingBox())!;
+    await page.mouse.move(readerBox.x + readerBox.width / 2, readerBox.y + readerBox.height / 2);
+    await page.mouse.wheel(0, 420);
+    await page.waitForTimeout(150);
+
+    const afterReaderScroll = await page.evaluate(() => ({
+      libTop: document.getElementById("left-library-scroll-list")!.scrollTop,
+      readerTop: document.getElementById("topic-reader-view")!.scrollTop,
+      winTop: window.scrollY,
+    }));
+    expect(afterReaderScroll.readerTop).toBeGreaterThan(100);
+    expect(afterReaderScroll.libTop).toBe(afterLibScroll.libTop);
+    expect(afterReaderScroll.winTop).toBe(0);
+  });
+
   test("responsive whole-page scroll keeps #agentic-workflow-dock visible and interactive", async ({
     page,
   }) => {
@@ -160,7 +215,7 @@ test.describe("VECTRA Simplified 2-Pane Knowledge Base E2E", () => {
     page,
   }) => {
     await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
-    await expect(page.locator("#left-rail-snap-view")).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('[id^="snap-node-card-"]')).toHaveCount(9, { timeout: 15_000 });
 
     // Opt-in Knowledge Map reveals graph tools
     await page.locator("#mode-switch-graph-btn").click();

@@ -98,7 +98,7 @@ export default function VectraAdvisoryWorkspace() {
       )}
 
       {/* Clean 2-Pane Knowledge Reader (3 + 9) expanding smoothly to 3-Pane (3 + 5 + 4) when Agent Brief opens */}
-      <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 lg:min-h-[max(calc(100vh-9.5rem),540px)] lg:h-[max(calc(100vh-9.5rem),540px)]">
+      <div className="flex-1 lg:flex-none grid grid-cols-1 lg:grid-cols-12 lg:h-[calc(100vh-9.5rem)] lg:min-h-[540px] lg:overflow-hidden">
         <LeftRailSnapView
           nodes={ws.visibleNodes}
           totalNodeCount={ws.nodes.length}

@@ -107,7 +107,10 @@ export default function TopicReaderView({
     }`;
 
   return (
-    <div id="topic-reader-view" className="flex-1 lg:overflow-y-auto px-5 py-5 sm:px-7 sm:py-6">
+    <div
+      id="topic-reader-view"
+      className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 py-5 sm:px-7 sm:py-6"
+    >
       <div className="max-w-3xl mx-auto flex flex-col gap-5">
         {/* Clean Editorial Topic Header */}
         <article className="space-y-3.5">

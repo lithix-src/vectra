@@ -95,7 +95,7 @@ export default function RightRailInspector({
         </div>
       </div>
 
-      <div className="flex-1 lg:overflow-y-auto p-3.5">
+      <div className="flex-1 min-h-0 lg:overflow-y-auto overscroll-contain p-3.5">
         {historyOpen && (
           <BriefHistoryList
             items={briefHistory}

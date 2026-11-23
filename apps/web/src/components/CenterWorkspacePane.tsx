@@ -115,7 +115,7 @@ export default function CenterWorkspacePane({
     <main
       className={`col-span-1 ${
         agentDrawerOpen ? "lg:col-span-5" : "lg:col-span-9"
-      } flex flex-col min-h-[520px] lg:min-h-0 border-b lg:border-b-0 border-slate-800/90 bg-[#090D14] relative`}
+      } flex flex-col min-h-[520px] lg:min-h-0 lg:overflow-hidden border-b lg:border-b-0 border-slate-800/90 bg-[#090D14] relative`}
     >
       {/* Calm Single-Row View Switcher (Graph tools appear ONLY in Knowledge Map view) */}
       <div className="min-h-11 py-1.5 shrink-0 border-b border-slate-800/80 bg-[#0C121D] px-4 flex flex-wrap items-center justify-between gap-2">
@@ -234,7 +234,7 @@ export default function CenterWorkspacePane({
       )}
 
       {/* Main Content Surface */}
-      <div className="flex-1 min-h-[420px] lg:min-h-0 flex flex-col relative">
+      <div className="flex-1 min-h-[420px] lg:min-h-0 lg:overflow-hidden flex flex-col relative">
         {centerMode === "reader" && (
           <TopicReaderView
             nodes={allNodes}

@@ -24,6 +24,7 @@ SKIP_LINE_BUDGET_DIRS = {
     ".venv",
     "node_modules",
     ".next",
+    ".next-e2e",
     ".turbo",
     "__pycache__",
     ".pytest_cache",

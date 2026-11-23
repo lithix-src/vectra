@@ -237,8 +237,9 @@ export default function LeftRailSnapView({
 
       {/* 2. Clean, Uncluttered Topic Feed */}
       <div
+        id="left-library-scroll-list"
         data-lens={variantLens}
-        className="flex-1 min-h-[260px] max-h-[460px] lg:min-h-0 lg:max-h-none overflow-y-auto space-y-2 pr-1"
+        className="flex-1 min-h-[260px] max-h-[460px] lg:min-h-0 lg:max-h-none overflow-y-auto overscroll-contain space-y-2 pr-1"
       >
         {sortedNodes.length === 0 ? (
           <div className="p-3 rounded-lg bg-[#090D14] border border-slate-800 text-xs text-slate-400">
