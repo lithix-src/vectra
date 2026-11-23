@@ -224,3 +224,13 @@ export interface CopilotStructuredResponse {
   mcp_audit_ids?: string[];
   latency_ms?: number;
 }
+
+export interface SavedBriefItem {
+  brief_id: string;
+  question: string;
+  variant_lens: VariantLens;
+  industry_vertical: string;
+  node_ids: string[];
+  created_at: string;
+  response: CopilotStructuredResponse;
+}

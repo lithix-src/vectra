@@ -12,6 +12,7 @@ from graph_service import build_rls_graph_payload
 from llm_runtime import CopilotLLMGeneration, generate_local_rag_synthesis
 from mcp_tools import mcp_gateway
 from pptx_generator import build_subgraph_pptx
+from routes_briefs import save_brief_to_history
 from schemas import (
     CopilotCitationRef,
     CopilotQueryRequest,
@@ -108,7 +109,7 @@ async def query_subgraph_copilot(
     )
     gen: CopilotLLMGeneration = rag_result["generation"]
 
-    return CopilotStructuredResponse(
+    result = CopilotStructuredResponse(
         executive_answer=gen.executive_answer,
         architectural_implications=gen.architectural_implications,
         contrarian_risks=gen.contrarian_risks,
@@ -125,6 +126,15 @@ async def query_subgraph_copilot(
         mcp_audit_ids=mcp_envelope.audit_ids,
         latency_ms=rag_result["latency_ms"],
     )
+    save_brief_to_history(
+        ctx=ctx,
+        question=req.question,
+        variant_lens=req.variant_lens,
+        industry_vertical=req.industry_vertical,
+        node_ids=[n["id"] for n in selected_nodes],
+        response_payload=result.model_dump(),
+    )
+    return result
 
 
 @router.post("/api/present/session")

@@ -184,10 +184,14 @@ export default function VectraAdvisoryWorkspace() {
           variantLens={ws.variantLens}
           copilotLoading={ws.copilotLoading}
           copilotResponse={ws.copilotResponse}
+          briefHistory={ws.briefHistory}
+          activeBriefId={ws.activeBriefId}
           pptxDownloading={ws.pptxDownloading}
           briefDownloading={ws.briefDownloading}
           onClose={() => ws.setAgentDrawerOpen(false)}
           onSelectNode={ws.setSelectedNodeId}
+          onSelectSavedBrief={ws.handleSelectSavedBrief}
+          onDeleteSavedBrief={ws.handleDeleteSavedBrief}
           onRunPresetQuestion={handleAgentWorkflowRun}
           onDownloadPptx={ws.handleDownloadPptx}
           onDownloadBriefMarkdown={ws.handleDownloadBriefMarkdown}

@@ -1,10 +1,12 @@
 "use client";
 
-import { Dispatch, SetStateAction, useState } from "react";
+import { Dispatch, SetStateAction, useCallback, useState } from "react";
 import { getErrorMessage, vectraFetch, vectraFetchBlob } from "@/lib/apiClient";
+import { removeBriefFromHistory } from "@/lib/briefHistory";
 import {
   CanonicalNodeItem,
   CopilotStructuredResponse,
+  SavedBriefItem,
   VariantLens,
 } from "@/types/vectra";
 
@@ -28,6 +30,10 @@ interface PresentSessionPayload {
   session_id: string;
 }
 
+interface BriefHistoryPayload {
+  items?: SavedBriefItem[];
+}
+
 const DEFAULT_COPILOT_QUESTION = "";
 
 export function useVectraDeliverables({
@@ -48,8 +54,45 @@ export function useVectraDeliverables({
   const [copilotQuestion, setCopilotQuestion] = useState<string>(DEFAULT_COPILOT_QUESTION);
   const [copilotLoading, setCopilotLoading] = useState<boolean>(false);
   const [copilotResponse, setCopilotResponse] = useState<CopilotStructuredResponse | null>(null);
+  const [briefHistory, setBriefHistory] = useState<SavedBriefItem[]>([]);
+  const [activeBriefId, setActiveBriefId] = useState<string | null>(null);
   const [pptxDownloading, setPptxDownloading] = useState<boolean>(false);
   const [briefDownloading, setBriefDownloading] = useState<boolean>(false);
+
+  const fetchBriefHistory = useCallback(async () => {
+    try {
+      const payload = await vectraFetch<BriefHistoryPayload>("/api/copilot/history?limit=15");
+      setBriefHistory(Array.isArray(payload.items) ? payload.items : []);
+    } catch {
+      /* History is non-blocking on initial workspace load */
+    }
+  }, []);
+
+  const handleSelectSavedBrief = useCallback(
+    (item: SavedBriefItem) => {
+      setCopilotResponse(item.response);
+      setActiveBriefId(item.brief_id);
+      if (item.node_ids.length > 0) setLassoNodeIds(item.node_ids);
+      triggerToast(`Loaded saved brief (${item.node_ids.length} topics)`);
+    },
+    [setLassoNodeIds, triggerToast]
+  );
+
+  const handleDeleteSavedBrief = useCallback(
+    async (briefId: string) => {
+      try {
+        await vectraFetch(`/api/copilot/history/${encodeURIComponent(briefId)}`, {
+          method: "DELETE",
+        });
+        setBriefHistory((prev) => removeBriefFromHistory(prev, briefId));
+        setActiveBriefId((prev) => (prev === briefId ? null : prev));
+        triggerToast("Removed brief from saved history");
+      } catch (err) {
+        triggerToast(`Failed to delete brief: ${getErrorMessage(err)}`);
+      }
+    },
+    [triggerToast]
+  );
 
   const handleRunCopilotQuery = async (questionOverride?: string) => {
     const activeQuestion = (questionOverride ?? copilotQuestion).trim();
@@ -71,6 +114,8 @@ export function useVectraDeliverables({
         },
       });
       setCopilotResponse(data);
+      setActiveBriefId(null);
+      await fetchBriefHistory();
       triggerToast(
         `Agent brief ready: ${data.subgraph_node_count} topics & ${data.citations_used.length} verified sources`
       );
@@ -209,8 +254,13 @@ export function useVectraDeliverables({
     setCopilotQuestion,
     copilotLoading,
     copilotResponse,
+    briefHistory,
+    activeBriefId,
     pptxDownloading,
     briefDownloading,
+    fetchBriefHistory,
+    handleSelectSavedBrief,
+    handleDeleteSavedBrief,
     handleRunCopilotQuery,
     handleDownloadPptx,
     handleDownloadBriefMarkdown,

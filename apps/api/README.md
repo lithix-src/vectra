@@ -31,7 +31,8 @@
 | [`mcp_tools.py`](./mcp_tools.py) | `mcp_gateway` + 9 `_mcp_tool_*` handlers | Binds RLS-scoped graph, citation, note, Cypher, embedding, collector, and manifest handlers. |
 | [`routes_ingest_auth.py`](./routes_ingest_auth.py) | `router`, collector, integration, PKCE & webhook routes | KMS Vault metadata, per-tenant HKDF credential rotation, live/simulated X OAuth 2.0 PKCE (`X_CLIENT_ID`, `X_CLIENT_SECRET`, `X_REDIRECT_URI`), dynamic `intel+<user>@` newsletter webhook, custom signal ingest & collector schedules. |
 | [`routes_search.py`](./routes_search.py) | `router`, `search_knowledge_base`, `get_knowledge_timeline` | RLS-scoped hybrid semantic (`1536-d` cosine + lexical) Knowledge Base search and chronological (`published_at` DESC) citation timeline. |
-| [`routes_copilot_deliverables.py`](./routes_copilot_deliverables.py) | `router`, `query_subgraph_copilot`, `export_pptx_deck`, `export_executive_brief` | MCP-mediated Subgraph Co-Pilot RAG, persistent Boardroom sessions, `.pptx` & `.md` deliverable generators. |
+| [`routes_briefs.py`](./routes_briefs.py) | `router`, `save_brief_to_history`, `list_copilot_brief_history`, `delete_copilot_brief_history_item` | Tenant-isolated persistent Agent Brief history (`GET /api/copilot/history`, `DELETE /api/copilot/history/{brief_id}`) backed by `VectraStateStore`. |
+| [`routes_copilot_deliverables.py`](./routes_copilot_deliverables.py) | `router`, `query_subgraph_copilot`, `export_pptx_deck`, `export_executive_brief` | MCP-mediated Subgraph Co-Pilot RAG (auto-saved to Brief History), persistent Boardroom sessions, `.pptx` & `.md` deliverable generators. |
 | [`pptx_generator.py`](./pptx_generator.py) | `build_subgraph_pptx()` | 5-slide 16:9 dark executive presentation builder (`python-pptx`). |
 
 ---
@@ -50,7 +51,7 @@
 | `GET` / `POST` | `/api/integrations` • `/api/integrations/{provider}/refresh` • `/api/auth/x/*` | Inspect masked `AES-256-GCM` envelopes, rotate credentials with per-tenant HKDF-SHA256 KEKs, or run live/simulated X OAuth 2.0 PKCE (`oauth_mode`). |
 | `GET` / `POST` | `/api/collectors/packs` • `/api/collectors/schedule` • `/api/collectors/run` | Inspect curated collector packs, configure persisted polling intervals (`5m–1440m`), and trigger immediate runs. |
 | `POST` | `/api/webhooks/inbound-email` • `/api/signals/ingest` | Cluster forwarded paid newsletters (`intel+<user>@ingest.vectra.ai`) or custom field signals (`cosine > 0.84`). |
-| `POST` / `GET` | `/api/copilot/query` • `/api/present/session` • `/api/present/{id}` • `/api/export/pptx` • `/api/export/brief` | Run MCP-mediated Subgraph Co-Pilot RAG, launch persisted Boardroom Mode, or download `.pptx` / `.md` deliverables. |
+| `POST` / `GET` / `DELETE` | `/api/copilot/query` • `/api/copilot/history` • `/api/copilot/history/{brief_id}` • `/api/present/session` • `/api/present/{id}` • `/api/export/pptx` • `/api/export/brief` | Run MCP-mediated Subgraph Co-Pilot RAG, list/replay/delete tenant-scoped Brief History, launch persisted Boardroom Mode, or download `.pptx` / `.md` deliverables. |
 
 ---
 

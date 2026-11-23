@@ -232,4 +232,40 @@ test.describe("VECTRA Deep Interactive UI Flows & Zero-Error Audit", () => {
     expect(consoleErrors).toEqual([]);
     expect(badResponses).toEqual([]);
   });
+
+  test("persists generated Agent Brief into History across reload, replays it, and deletes cleanly", async ({
+    page,
+  }) => {
+    const marker = `Phase 12 persistent brief replay check ${Date.now()}`;
+    await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
+    await expect(page.locator('[id^="snap-node-card-"]')).toHaveCount(9, { timeout: 15_000 });
+
+    const promptInput = page.locator("#copilot-question-input");
+    await promptInput.fill(marker);
+    await promptInput.press("Enter");
+    await expect(page.locator("#copilot-structured-response")).toBeVisible({ timeout: 25_000 });
+
+    // Full page reload -> open Agent Brief drawer -> open History -> replay saved brief -> delete
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.locator('[id^="snap-node-card-"]')).toHaveCount(9, { timeout: 15_000 });
+    await page.locator("#toggle-agent-brief-drawer-btn").click();
+    await expect(page.locator("#right-rail-inspector")).toBeVisible();
+
+    await page.locator("#toggle-brief-history-btn").click();
+    const historyPanel = page.locator("#brief-history-panel");
+    await expect(historyPanel).toBeVisible();
+    await expect(historyPanel).toContainText(marker.slice(0, 32), { timeout: 10_000 });
+    await maybeSnap(page, "12-brief-history-panel");
+
+    // Replay the saved brief from history
+    const savedRow = historyPanel.locator('[id^="brief-history-item-"]').filter({ hasText: marker.slice(0, 32) }).first();
+    await savedRow.locator("button").first().click();
+    await expect(page.locator("#copilot-structured-response")).toBeVisible();
+
+    // Re-open History and delete the test brief so live state stays clean
+    await page.locator("#toggle-brief-history-btn").click();
+    const rowToDelete = historyPanel.locator('[id^="brief-history-item-"]').filter({ hasText: marker.slice(0, 32) }).first();
+    await rowToDelete.locator('[id^="delete-brief-history-"]').click();
+    await expect(historyPanel).not.toContainText(marker.slice(0, 32), { timeout: 10_000 });
+  });
 });

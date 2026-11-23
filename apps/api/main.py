@@ -59,6 +59,9 @@ from mcp_gateway import (  # noqa: E402
     MCPServerDefinition,
 )
 from mcp_tools import mcp_gateway  # noqa: E402
+from routes_briefs import (  # noqa: E402
+    delete_copilot_brief_history_item, list_copilot_brief_history, router as briefs_router,
+)
 from routes_copilot_deliverables import (  # noqa: E402
     create_presentation_session, export_executive_brief, export_pptx_deck,
     get_presentation_session, query_subgraph_copilot, router as copilot_deliverables_router,
@@ -310,6 +313,7 @@ async def save_consultant_note_and_sync_wikilinks(
 
 
 app.include_router(auth_router)
+app.include_router(briefs_router)
 app.include_router(ingest_auth_router)
 app.include_router(copilot_deliverables_router)
 app.include_router(search_router)
@@ -321,15 +325,15 @@ __all__ = [
     "InboundEmailWebhookRequest", "LocalEmbedRequest", "NoteUpdateRequest",
     "TokenIssueRequest", "WeightUpdateRequest", "app", "create_local_embedding",
     "create_manual_edge", "create_presentation_session", "create_tenant_token",
-    "export_executive_brief", "export_pptx_deck", "get_allowed_cors_origins",
-    "get_apache_age_cypher_query", "get_collector_packs_endpoint", "get_graph",
-    "get_knowledge_timeline", "get_local_llm_runtime_status", "get_mcp_gateway_status",
-    "get_presentation_session", "handle_mcp_jsonrpc_endpoint", "inbound_newsletter_webhook",
-    "ingest_custom_signal", "issue_tenant_token_endpoint", "list_user_integrations",
-    "query_subgraph_copilot", "refresh_integration_credentials", "register_mcp_server",
-    "resolve_tenant_context", "run_public_enterprise_collectors",
-    "save_consultant_note_and_sync_wikilinks", "search_knowledge_base",
-    "update_collector_schedule_endpoint", "update_local_llm_runtime_config",
-    "update_mcp_gateway_policy", "update_node_weight", "verify_tenant_token",
-    "x_oauth2_pkce_callback", "x_oauth2_pkce_connect",
+    "delete_copilot_brief_history_item", "export_executive_brief", "export_pptx_deck",
+    "get_allowed_cors_origins", "get_apache_age_cypher_query", "get_collector_packs_endpoint",
+    "get_graph", "get_knowledge_timeline", "get_local_llm_runtime_status",
+    "get_mcp_gateway_status", "get_presentation_session", "handle_mcp_jsonrpc_endpoint",
+    "inbound_newsletter_webhook", "ingest_custom_signal", "issue_tenant_token_endpoint",
+    "list_copilot_brief_history", "list_user_integrations", "query_subgraph_copilot",
+    "refresh_integration_credentials", "register_mcp_server", "resolve_tenant_context",
+    "run_public_enterprise_collectors", "save_consultant_note_and_sync_wikilinks",
+    "search_knowledge_base", "update_collector_schedule_endpoint",
+    "update_local_llm_runtime_config", "update_mcp_gateway_policy", "update_node_weight",
+    "verify_tenant_token", "x_oauth2_pkce_callback", "x_oauth2_pkce_connect",
 ]

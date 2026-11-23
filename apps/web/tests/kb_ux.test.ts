@@ -1,11 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  formatBriefLensTag,
+  removeBriefFromHistory,
+  summarizeBriefQuestion,
+  upsertBriefHistory,
+} from "../src/lib/briefHistory.ts";
+import {
   formatRelativeFreshness,
   getLatestSourceTimestamp,
   sortKnowledgeNodes,
 } from "../src/lib/knowledgeSort.ts";
-import type { CanonicalNodeItem, NodeSourceItem } from "../src/types/vectra.ts";
+import type { CanonicalNodeItem, NodeSourceItem, SavedBriefItem } from "../src/types/vectra.ts";
 
 function makeSource(id: string, publishedAt: string): NodeSourceItem {
   return {
@@ -133,5 +139,51 @@ test("sortKnowledgeNodes: ranked vs latest ordering, tie-breaking, and non-mutat
   assert.deepEqual(
     input.map((n) => n.id),
     originalOrder
+  );
+});
+
+test("briefHistory: formats lens tags, summarizes questions, and upserts/removes non-mutatingly", () => {
+  assert.equal(formatBriefLensTag("c_suite"), "Executive");
+  assert.equal(formatBriefLensTag("cto"), "Architect");
+  assert.equal(formatBriefLensTag("contrarian"), "Skeptic");
+  assert.equal(summarizeBriefQuestion("   "), "Untitled synthesis");
+  assert.equal(summarizeBriefQuestion("Short   prompt"), "Short prompt");
+  const clipped = summarizeBriefQuestion("A".repeat(120), 24);
+  assert.equal(clipped.length, 24);
+  assert.ok(clipped.endsWith("…"));
+
+  const mk = (id: string): SavedBriefItem => ({
+    brief_id: id,
+    question: `Question ${id}`,
+    variant_lens: "c_suite",
+    industry_vertical: "All Verticals",
+    node_ids: ["node-jpm-agentic-kyc"],
+    created_at: "2026-11-23T12:00:00Z",
+    response: {
+      executive_answer: "Verified synthesis.",
+      architectural_implications: [],
+      contrarian_risks: [],
+      recommended_90_day_actions: [],
+      citations_used: [],
+      subgraph_node_count: 1,
+      subgraph_edge_count: 0,
+    },
+  });
+
+  const initial = [mk("b-1"), mk("b-2")];
+  const updated = upsertBriefHistory(initial, mk("b-2"), 2);
+  assert.deepEqual(
+    updated.map((i) => i.brief_id),
+    ["b-2", "b-1"]
+  );
+  const capped = upsertBriefHistory(updated, mk("b-3"), 2);
+  assert.deepEqual(
+    capped.map((i) => i.brief_id),
+    ["b-3", "b-2"]
+  );
+  const pruned = removeBriefFromHistory(capped, "b-3");
+  assert.deepEqual(
+    pruned.map((i) => i.brief_id),
+    ["b-2"]
   );
 });

@@ -164,6 +164,7 @@ export function useVectraWorkspace() {
     fetchWorkspaceData("All Verticals", false);
     runtime.fetchLocalLLMStatus();
     runtime.fetchCollectorPacks();
+    deliverables.fetchBriefHistory();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
