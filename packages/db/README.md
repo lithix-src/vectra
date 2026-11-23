@@ -1,6 +1,6 @@
 # `vectra-db` — Multi-Tenant Database, RLS, KMS Vault & Scoring Package (`/packages/db`)
 
-`vectra-db` provides the persistence, security, and mathematical scoring foundation for **VECTRA**. It supports **PostgreSQL 17** (`Dockerfile.postgres` layering `pgvector` onto `apache/age:release_PG17_1.5.0` with `ENABLE` & `FORCE` Row-Level Security) in containers and an automatic **async SQLite** fallback (`vectra_intel.db`) with full schema/ORM and RLS parity (`rls_visibility_filter()`). All modules adhere to the `<= 350 + 20%` (`420` LOC) modularity standard in [`../../AGENTS.md`](../../AGENTS.md).
+`vectra-db` provides the persistence, security, and mathematical scoring foundation for **VECTRA**. It supports **PostgreSQL 17** (`Dockerfile.postgres` layering `pgvector` onto `apache/age:release_PG17_1.7.0` with baked `init_extensions_and_rls.sql` and `ENABLE` & `FORCE` Row-Level Security) in containers and an automatic **async SQLite** fallback (`vectra_intel.db`) with full schema/ORM and RLS parity (`rls_visibility_filter()`). All modules adhere to the `<= 350 + 20%` (`420` LOC) modularity standard in [`../../AGENTS.md`](../../AGENTS.md).
 
 ---
 
@@ -18,7 +18,7 @@
 
 | File | Key Symbols | Purpose |
 | :--- | :--- | :--- |
-| [`Dockerfile.postgres`](./Dockerfile.postgres) | `apache/age:release_PG17_1.5.0` + `pgvector` | Builds the PostgreSQL 17 container image with both `age` and `vector` extensions installed. |
+| [`Dockerfile.postgres`](./Dockerfile.postgres) | `apache/age:release_PG17_1.7.0` + `pgvector` | Builds the PostgreSQL 17 container image with `age`, `vector`, and baked `init_extensions_and_rls.sql`. |
 | [`sql/init_extensions_and_rls.sql`](./sql/init_extensions_and_rls.sql) | `ENABLE` + `FORCE ROW LEVEL SECURITY` | PostgreSQL 17 DDL enabling `uuid-ossp`, `vector`, and `age`, plus all 5 `VARCHAR(64)`-keyed tables and RLS policies. |
 | [`vectra_db/models.py`](./vectra_db/models.py) | `EmbeddingVector`, `UserIntegration`, `CanonicalNode`, `NodeSource`, `AssociativeEdge`, `ConsultantNote` | SQLAlchemy 2.0 `DeclarativeBase` async ORM models with `String(64)` keys and dialect-aware `EmbeddingVector(1536)`. |
 | [`vectra_db/session.py`](./vectra_db/session.py) | `TenantContext`, `tenant_session`, `reset_engine`, `rls_visibility_filter` | Async engine/session manager setting `app.current_user_id` & `app.current_org_id` (`pool_pre_ping` on PG) + SQLite RLS filter. |

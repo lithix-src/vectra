@@ -1,8 +1,8 @@
 # =============================================================================
-# VECTRA PostgreSQL 17 Image — Apache AGE 1.5.0 + pgvector
+# VECTRA PostgreSQL 17 Image — Apache AGE 1.7.0 + pgvector
 # Ensures both `CREATE EXTENSION "age"` and `CREATE EXTENSION "vector"` succeed
 # =============================================================================
-FROM apache/age:release_PG17_1.5.0
+FROM apache/age:release_PG17_1.7.0
 
 USER root
 
@@ -21,3 +21,8 @@ RUN set -eux; \
         apt-get purge -y --auto-remove build-essential git postgresql-server-dev-17; \
     fi; \
     rm -rf /var/lib/apt/lists/*
+
+# Bake PostgreSQL 17 extensions (pgvector + Apache AGE), schema & FORCE RLS policies into image
+# so fresh volumes initialize identically across WSL2, Rancher Desktop, macOS, and Linux.
+COPY packages/db/sql/init_extensions_and_rls.sql /docker-entrypoint-initdb.d/01_init_extensions_and_rls.sql
+RUN chmod 644 /docker-entrypoint-initdb.d/01_init_extensions_and_rls.sql

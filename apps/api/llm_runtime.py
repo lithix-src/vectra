@@ -154,6 +154,7 @@ async def embed_text_local_1536(
                             "provider": cfg.provider,
                             "embedding_model": cfg.embedding_model,
                             "execution_mode": "local_embedding_model",
+                            "commercial_models_blocked": cfg.block_commercial_models,
                             "latency_ms": round((time.perf_counter() - start) * 1000.0, 1),
                         }
             else:
@@ -179,6 +180,7 @@ async def embed_text_local_1536(
                             "provider": cfg.provider,
                             "embedding_model": cfg.embedding_model,
                             "execution_mode": "local_embedding_model",
+                            "commercial_models_blocked": cfg.block_commercial_models,
                             "latency_ms": round((time.perf_counter() - start) * 1000.0, 1),
                         }
     except Exception:
@@ -192,6 +194,7 @@ async def embed_text_local_1536(
         "provider": cfg.provider,
         "embedding_model": "deterministic-trigram-1536 (local fallback)",
         "execution_mode": "deterministic_local_fallback",
+        "commercial_models_blocked": cfg.block_commercial_models,
         "latency_ms": round((time.perf_counter() - start) * 1000.0, 1),
     }
 

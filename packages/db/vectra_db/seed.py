@@ -83,6 +83,10 @@ async def seed_database(session: AsyncSession) -> dict[str, int]:
             )
         )
 
+    # Flush parent canonical_nodes before child FK rows (node_sources, associative_edges, consultant_notes)
+    # so strict PostgreSQL 17 foreign-key enforcement always sees parent keys first.
+    await session.flush()
+
     for s in [*get_core_sources_seed(now), *get_vertical_sources_seed(now)]:
         session.add(NodeSource(**s))
 

@@ -81,8 +81,8 @@ def cmd_setup() -> int:
     return _run(
         [
             "uv", "pip", "install", "--python", py, "greenlet", "pytest",
-            "-e", str(ROOT_DIR / "packages" / "db"),
-            "-e", str(ROOT_DIR / "apps" / "api"),
+            "-e", f"{ROOT_DIR / 'packages' / 'db'}[postgres]",
+            "-e", f"{ROOT_DIR / 'apps' / 'api'}[redis]",
             "-e", str(ROOT_DIR / "apps" / "workers"),
         ]
     )
