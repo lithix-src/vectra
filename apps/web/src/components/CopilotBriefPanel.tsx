@@ -1,8 +1,9 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import {
   AlertTriangle,
+  BookmarkPlus,
   Bot,
   CalendarCheck,
   CheckCircle2,
@@ -19,6 +20,7 @@ import {
   splitLeadPhrase,
   splitReadableBlocks,
 } from "@/lib/copilotFormatting";
+import { deriveReportTitle } from "@/lib/savedReports";
 import {
   CanonicalNodeItem,
   CopilotStructuredResponse,
@@ -28,11 +30,14 @@ import {
 interface CopilotBriefPanelProps {
   scopedNodes: CanonicalNodeItem[];
   variantLens: VariantLens;
+  lastQuestion: string;
   copilotLoading: boolean;
   copilotResponse: CopilotStructuredResponse | null;
+  reportSaving: boolean;
   pptxDownloading: boolean;
   briefDownloading: boolean;
   onSelectNode: (id: string) => void;
+  onSaveAsReport: (title: string) => Promise<void>;
   onRunPresetQuestion: (prompt: string) => void;
   onDownloadPptx: () => void;
   onDownloadBriefMarkdown: () => void;
@@ -41,57 +46,120 @@ interface CopilotBriefPanelProps {
 export default function CopilotBriefPanel({
   scopedNodes,
   variantLens,
+  lastQuestion,
   copilotLoading,
   copilotResponse,
+  reportSaving,
   pptxDownloading,
   briefDownloading,
   onSelectNode,
+  onSaveAsReport,
   onRunPresetQuestion,
   onDownloadPptx,
   onDownloadBriefMarkdown,
 }: CopilotBriefPanelProps) {
+  const [saveFormOpen, setSaveFormOpen] = useState(false);
+  const [titleInput, setTitleInput] = useState("");
   const parsedAnswer = copilotResponse
     ? splitReadableBlocks(copilotResponse.executive_answer)
     : null;
 
+  const openSaveForm = () => {
+    setTitleInput(deriveReportTitle(lastQuestion || "Custom Intelligence Report"));
+    setSaveFormOpen(true);
+  };
+
+  const handleConfirmSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await onSaveAsReport(titleInput.trim() || deriveReportTitle(lastQuestion));
+    setSaveFormOpen(false);
+  };
+
   return (
     <div id="subgraph-copilot-panel" className="flex flex-col gap-3">
-      {/* Clean Brief Header & Export Actions */}
-      <div className="flex items-center justify-between gap-2 flex-wrap bg-[#111927] border border-slate-800/90 rounded-lg px-3 py-2.5">
-        <div>
-          <h2 className="text-xs font-semibold text-slate-100 flex items-center gap-1.5">
-            <Bot className="w-4 h-4 text-emerald-400" />
-            <span>Agent Knowledge Brief</span>
-          </h2>
-          <p className="text-[11px] text-slate-400 mt-0.5">
-            Grounded in {scopedNodes.length} {scopedNodes.length === 1 ? "topic" : "topics"} •{" "}
-            <span className="text-sky-300">{LENS_HUMAN_LABEL[variantLens]}</span>
-          </p>
+      {/* Clean Brief Header & Save/Export Actions */}
+      <div className="bg-[#111927] border border-slate-800/90 rounded-lg px-3 py-2.5 space-y-2">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div>
+            <h2 className="text-xs font-semibold text-slate-100 flex items-center gap-1.5">
+              <Bot className="w-4 h-4 text-emerald-400" />
+              <span>Agent Knowledge Brief</span>
+            </h2>
+            <p className="text-[11px] text-slate-400 mt-0.5">
+              Grounded in {scopedNodes.length} {scopedNodes.length === 1 ? "topic" : "topics"} •{" "}
+              <span className="text-sky-300">{LENS_HUMAN_LABEL[variantLens]}</span>
+            </p>
+          </div>
+          <div className="flex items-center gap-1.5">
+            {copilotResponse && (
+              <button
+                id="save-current-brief-as-report-btn"
+                type="button"
+                disabled={reportSaving}
+                onClick={openSaveForm}
+                className="py-1.5 px-2.5 rounded-md bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/45 text-sky-200 text-[11px] font-medium flex items-center gap-1 transition"
+                title="Save this prompted brief as a reusable Report"
+              >
+                <BookmarkPlus className="w-3.5 h-3.5 text-sky-400" />
+                <span>Save Report</span>
+              </button>
+            )}
+            <button
+              id="copilot-export-pptx-btn"
+              type="button"
+              disabled={pptxDownloading}
+              onClick={onDownloadPptx}
+              className="py-1.5 px-2.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] font-medium flex items-center gap-1 transition"
+              title="Export 5-slide PowerPoint briefing (.pptx)"
+            >
+              <Download className="w-3.5 h-3.5 text-amber-400" />
+              <span>Slides</span>
+            </button>
+            <button
+              id="export-markdown-brief-btn"
+              type="button"
+              disabled={briefDownloading}
+              onClick={onDownloadBriefMarkdown}
+              className="py-1.5 px-2.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] font-medium flex items-center gap-1 transition"
+              title="Export Markdown Executive Memorandum (.md)"
+            >
+              <FileText className="w-3.5 h-3.5 text-sky-400" />
+              <span>{briefDownloading ? "..." : "Memo"}</span>
+            </button>
+          </div>
         </div>
-        <div className="flex items-center gap-1.5">
-          <button
-            id="copilot-export-pptx-btn"
-            type="button"
-            disabled={pptxDownloading}
-            onClick={onDownloadPptx}
-            className="py-1.5 px-2.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] font-medium flex items-center gap-1 transition"
-            title="Export 5-slide PowerPoint briefing (.pptx)"
+
+        {saveFormOpen && copilotResponse && (
+          <form
+            onSubmit={handleConfirmSave}
+            className="pt-2 border-t border-slate-800/80 flex items-center gap-1.5"
           >
-            <Download className="w-3.5 h-3.5 text-amber-400" />
-            <span>Slides</span>
-          </button>
-          <button
-            id="export-markdown-brief-btn"
-            type="button"
-            disabled={briefDownloading}
-            onClick={onDownloadBriefMarkdown}
-            className="py-1.5 px-2.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] font-medium flex items-center gap-1 transition"
-            title="Export Markdown Executive Memorandum (.md)"
-          >
-            <FileText className="w-3.5 h-3.5 text-sky-400" />
-            <span>{briefDownloading ? "..." : "Memo"}</span>
-          </button>
-        </div>
+            <input
+              id="save-report-title-input"
+              type="text"
+              autoFocus
+              value={titleInput}
+              onChange={(e) => setTitleInput(e.target.value)}
+              placeholder="Name this saved report..."
+              className="flex-1 min-w-0 bg-[#090D14] border border-slate-700 focus:border-sky-400 rounded-md px-2.5 py-1 text-xs text-slate-100 focus:outline-none"
+            />
+            <button
+              id="confirm-save-report-btn"
+              type="submit"
+              disabled={reportSaving}
+              className="px-2.5 py-1 rounded-md bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-[11px] shrink-0 transition"
+            >
+              {reportSaving ? "Saving..." : "Save"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSaveFormOpen(false)}
+              className="px-2 py-1 rounded-md bg-slate-800 text-slate-400 hover:text-slate-200 text-[11px] shrink-0"
+            >
+              Cancel
+            </button>
+          </form>
+        )}
       </div>
 
       {/* Empty State when no brief generated yet */}

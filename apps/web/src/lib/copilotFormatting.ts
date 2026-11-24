@@ -40,9 +40,10 @@ export function splitReadableBlocks(raw: string): { paragraphs: string[]; bullet
     return { paragraphs: [rawParts[0]], bullets: rawParts.slice(1) };
   }
 
-  const sentences = cleaned.match(/[^.!?]+[.!?]+(?:\s|$)|[^.!?]+$/g)?.map((s) => s.trim()) || [
-    cleaned,
-  ];
+  const sentences = cleaned
+    .split(/(?<=[.!?])\s+(?=[A-Z0-9“"([])/)
+    .map((s) => s.trim())
+    .filter(Boolean);
   if (sentences.length <= 2) {
     return { paragraphs: [cleaned], bullets: [] };
   }

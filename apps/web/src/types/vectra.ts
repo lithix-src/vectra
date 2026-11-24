@@ -234,3 +234,24 @@ export interface SavedBriefItem {
   created_at: string;
   response: CopilotStructuredResponse;
 }
+
+export type ReportScheme =
+  | "executive_brief"
+  | "claim_comparison"
+  | "governance_audit"
+  | "architecture_tco"
+  | "execution_roadmap"
+  | "custom";
+
+export interface SavedReportItem {
+  report_id: string;
+  title: string;
+  prompt: string;
+  report_scheme: ReportScheme;
+  variant_lens: VariantLens;
+  industry_vertical: string;
+  node_ids: string[];
+  created_at: string;
+  updated_at: string;
+  synthesis: CopilotStructuredResponse;
+}

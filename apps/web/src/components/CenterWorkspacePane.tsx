@@ -10,6 +10,7 @@ import {
   Network,
 } from "lucide-react";
 import AssociativeGraphCanvas from "@/components/AssociativeGraphCanvas";
+import SavedReportView from "@/components/SavedReportView";
 import TopicReaderView, { ReaderSubTab } from "@/components/TopicReaderView";
 import VariantDiffMatrix from "@/components/VariantDiffMatrix";
 import { CenterWorkspaceMode } from "@/hooks/useVectraWorkspace";
@@ -18,6 +19,7 @@ import {
   AssociativeEdgeItem,
   CanonicalNodeItem,
   RelationType,
+  SavedReportItem,
   VariantLens,
 } from "@/types/vectra";
 
@@ -28,6 +30,10 @@ interface CenterWorkspacePaneProps {
   allEdges: AssociativeEdgeItem[];
   nodeMatchMap: Record<string, NodeContextMatchResult>;
   selectedNode: CanonicalNodeItem | null;
+  activeReport: SavedReportItem | null;
+  reportRegenerating: boolean;
+  pptxDownloading: boolean;
+  briefDownloading: boolean;
   centerMode: CenterWorkspaceMode;
   readerTab: ReaderSubTab;
   agentDrawerOpen: boolean;
@@ -41,6 +47,15 @@ interface CenterWorkspacePaneProps {
   weightSliderValue: number;
   onSetCenterMode: (mode: CenterWorkspaceMode) => void;
   onSetReaderTab: (tab: ReaderSubTab) => void;
+  onCloseActiveReport: () => void;
+  onUpdateReport: (
+    reportId: string,
+    patch: { title?: string; prompt?: string; regenerate?: boolean }
+  ) => Promise<unknown>;
+  onDeleteReport: (reportId: string) => Promise<void>;
+  onLaunchBoardroom: () => void;
+  onDownloadPptx: () => void;
+  onDownloadBriefMarkdown: () => void;
   onSetRelationFilter: (rel: RelationType | "ALL") => void;
   onToggleLassoMode: () => void;
   onQuickLassoSubgraph: () => void;
@@ -77,6 +92,10 @@ export default function CenterWorkspacePane({
   allEdges,
   nodeMatchMap,
   selectedNode,
+  activeReport,
+  reportRegenerating,
+  pptxDownloading,
+  briefDownloading,
   centerMode,
   readerTab,
   agentDrawerOpen,
@@ -90,6 +109,12 @@ export default function CenterWorkspacePane({
   weightSliderValue,
   onSetCenterMode,
   onSetReaderTab,
+  onCloseActiveReport,
+  onUpdateReport,
+  onDeleteReport,
+  onLaunchBoardroom,
+  onDownloadPptx,
+  onDownloadBriefMarkdown,
   onSetRelationFilter,
   onToggleLassoMode,
   onQuickLassoSubgraph,
@@ -235,7 +260,27 @@ export default function CenterWorkspacePane({
 
       {/* Main Content Surface */}
       <div className="flex-1 min-h-[420px] lg:min-h-0 lg:overflow-hidden flex flex-col relative">
-        {centerMode === "reader" && (
+        {centerMode === "reader" && activeReport && (
+          <SavedReportView
+            report={activeReport}
+            allNodes={allNodes}
+            regenerating={reportRegenerating}
+            pptxDownloading={pptxDownloading}
+            briefDownloading={briefDownloading}
+            onBackToTopics={onCloseActiveReport}
+            onJumpToTopic={(id) => {
+              onCloseActiveReport();
+              onSelectNode(id);
+            }}
+            onUpdateReport={onUpdateReport}
+            onDeleteReport={onDeleteReport}
+            onLaunchBoardroom={onLaunchBoardroom}
+            onDownloadPptx={onDownloadPptx}
+            onDownloadBriefMarkdown={onDownloadBriefMarkdown}
+          />
+        )}
+
+        {centerMode === "reader" && !activeReport && (
           <TopicReaderView
             nodes={allNodes}
             edges={allEdges}

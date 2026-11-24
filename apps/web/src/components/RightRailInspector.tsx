@@ -16,14 +16,17 @@ interface RightRailInspectorProps {
   nodes: CanonicalNodeItem[];
   lassoNodeIds: string[];
   variantLens: VariantLens;
+  lastQuestion: string;
   copilotLoading: boolean;
   copilotResponse: CopilotStructuredResponse | null;
+  reportSaving: boolean;
   briefHistory: SavedBriefItem[];
   activeBriefId: string | null;
   pptxDownloading: boolean;
   briefDownloading: boolean;
   onClose: () => void;
   onSelectNode: (id: string) => void;
+  onSaveAsReport: (title: string) => Promise<void>;
   onSelectSavedBrief: (item: SavedBriefItem) => void;
   onDeleteSavedBrief: (briefId: string) => void;
   onRunPresetQuestion: (prompt: string) => void;
@@ -36,14 +39,17 @@ export default function RightRailInspector({
   nodes,
   lassoNodeIds,
   variantLens,
+  lastQuestion,
   copilotLoading,
   copilotResponse,
+  reportSaving,
   briefHistory,
   activeBriefId,
   pptxDownloading,
   briefDownloading,
   onClose,
   onSelectNode,
+  onSaveAsReport,
   onSelectSavedBrief,
   onDeleteSavedBrief,
   onRunPresetQuestion,
@@ -111,11 +117,14 @@ export default function RightRailInspector({
         <CopilotBriefPanel
           scopedNodes={scopedNodes}
           variantLens={variantLens}
+          lastQuestion={lastQuestion}
           copilotLoading={copilotLoading}
           copilotResponse={copilotResponse}
+          reportSaving={reportSaving}
           pptxDownloading={pptxDownloading}
           briefDownloading={briefDownloading}
           onSelectNode={onSelectNode}
+          onSaveAsReport={onSaveAsReport}
           onRunPresetQuestion={onRunPresetQuestion}
           onDownloadPptx={onDownloadPptx}
           onDownloadBriefMarkdown={onDownloadBriefMarkdown}

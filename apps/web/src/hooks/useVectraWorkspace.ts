@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useVectraDeliverables } from "@/hooks/useVectraDeliverables";
+import { useVectraReports } from "@/hooks/useVectraReports";
 import { useVectraRuntimeActions } from "@/hooks/useVectraRuntimeActions";
 import { getErrorMessage, vectraFetch } from "@/lib/apiClient";
 import {
@@ -146,12 +147,18 @@ export function useVectraWorkspace() {
     fetchWorkspaceData,
     triggerToast,
   });
+  const reports = useVectraReports({
+    activeVertical,
+    variantLens,
+    triggerToast,
+  });
   const deliverables = useVectraDeliverables({
     nodes,
     visibleNodes,
     activeVertical,
     variantLens,
     lassoNodeIds,
+    activeReport: reports.activeReport,
     setLassoNodeIds,
     fetchWorkspaceData,
     triggerToast,
@@ -165,6 +172,7 @@ export function useVectraWorkspace() {
     runtime.fetchLocalLLMStatus();
     runtime.fetchCollectorPacks();
     deliverables.fetchBriefHistory();
+    reports.fetchSavedReports();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -301,6 +309,7 @@ export function useVectraWorkspace() {
     fetchWorkspaceData, handleVerticalChange, handleWeightCommit,
     handleSaveNoteAndSyncWikilinks, handleCreateEdgeBetween, handleUpdateLassoNodes,
     handleToggleLassoNode, handleScopeNeighborhood, handleQuickLassoSubgraph,
+    ...reports,
     ...deliverables,
     ...runtime,
   };

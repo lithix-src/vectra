@@ -99,6 +99,40 @@ class ExportPptxRequest(BaseModel):
     variant_lens: VariantLensLiteral = "c_suite"
     industry_vertical: str = "All Verticals"
     copilot_synthesis: str | None = None
+    report_prompt: str | None = None
+    key_findings: List[str] = Field(default_factory=list)
+    risks: List[str] = Field(default_factory=list)
+    actions_90_day: List[str] = Field(default_factory=list)
+
+
+ReportSchemeLiteral = Literal[
+    "executive_brief",
+    "claim_comparison",
+    "governance_audit",
+    "architecture_tco",
+    "execution_roadmap",
+    "custom",
+]
+
+
+class SaveReportRequest(BaseModel):
+    title: str = ""
+    prompt: str
+    report_scheme: ReportSchemeLiteral = "custom"
+    variant_lens: VariantLensLiteral = "c_suite"
+    industry_vertical: str = "All Verticals"
+    node_ids: List[str] = Field(default_factory=list)
+    synthesis: CopilotStructuredResponse | None = None
+
+
+class UpdateReportRequest(BaseModel):
+    title: str | None = None
+    prompt: str | None = None
+    report_scheme: ReportSchemeLiteral | None = None
+    variant_lens: VariantLensLiteral | None = None
+    industry_vertical: str | None = None
+    node_ids: List[str] | None = None
+    regenerate: bool = False
 
 
 class CustomSignalIngestRequest(BaseModel):

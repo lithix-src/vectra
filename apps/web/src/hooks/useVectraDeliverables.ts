@@ -7,6 +7,7 @@ import {
   CanonicalNodeItem,
   CopilotStructuredResponse,
   SavedBriefItem,
+  SavedReportItem,
   VariantLens,
 } from "@/types/vectra";
 
@@ -16,6 +17,7 @@ interface DeliverablesDeps {
   activeVertical: string;
   variantLens: VariantLens;
   lassoNodeIds: string[];
+  activeReport?: SavedReportItem | null;
   setLassoNodeIds: Dispatch<SetStateAction<string[]>>;
   fetchWorkspaceData: (verticalOverride?: string, preserveSelection?: boolean) => Promise<void>;
   triggerToast: (msg: string) => void;
@@ -42,6 +44,7 @@ export function useVectraDeliverables({
   activeVertical,
   variantLens,
   lassoNodeIds,
+  activeReport,
   setLassoNodeIds,
   fetchWorkspaceData,
   triggerToast,
@@ -52,6 +55,7 @@ export function useVectraDeliverables({
   const [cypherLoading, setCypherLoading] = useState<boolean>(false);
 
   const [copilotQuestion, setCopilotQuestion] = useState<string>(DEFAULT_COPILOT_QUESTION);
+  const [lastExecutedQuestion, setLastExecutedQuestion] = useState<string>("");
   const [copilotLoading, setCopilotLoading] = useState<boolean>(false);
   const [copilotResponse, setCopilotResponse] = useState<CopilotStructuredResponse | null>(null);
   const [briefHistory, setBriefHistory] = useState<SavedBriefItem[]>([]);
@@ -114,6 +118,7 @@ export function useVectraDeliverables({
         },
       });
       setCopilotResponse(data);
+      setLastExecutedQuestion(activeQuestion);
       setActiveBriefId(null);
       await fetchBriefHistory();
       triggerToast(
@@ -129,32 +134,55 @@ export function useVectraDeliverables({
   const downloadDeliverable = async (
     endpoint: string,
     filename: string,
-    setBusy: (b: boolean) => void
+    setBusy: (b: boolean) => void,
+    reportOverride?: SavedReportItem | null
   ) => {
     setBusy(true);
     try {
+      const report = reportOverride ?? activeReport ?? null;
       const sourcePool = visibleNodes.length > 0 ? visibleNodes : nodes;
       const targetIds =
-        lassoNodeIds.length > 0 ? lassoNodeIds : sourcePool.slice(0, 5).map((n) => n.id);
+        report && report.node_ids.length > 0
+          ? report.node_ids
+          : lassoNodeIds.length > 0
+          ? lassoNodeIds
+          : sourcePool.slice(0, 5).map((n) => n.id);
+      const safeFile = report
+        ? `${report.title.replace(/[^a-z0-9]+/gi, "_").replace(/^_|_$/g, "").slice(0, 48) || "VECTRA_Report"}${
+            filename.endsWith(".md") ? ".md" : ".pptx"
+          }`
+        : filename;
       const blob = await vectraFetchBlob(endpoint, {
         method: "POST",
         json: {
-          deck_title: `VECTRA Executive Readout — ${activeVertical}`,
+          deck_title: report ? report.title : `VECTRA Executive Readout — ${activeVertical}`,
           node_ids: targetIds,
-          variant_lens: variantLens,
-          industry_vertical: activeVertical,
-          copilot_synthesis: copilotResponse?.executive_answer || null,
+          variant_lens: report ? report.variant_lens : variantLens,
+          industry_vertical: report ? report.industry_vertical : activeVertical,
+          copilot_synthesis: report
+            ? report.synthesis.executive_answer
+            : copilotResponse?.executive_answer || null,
+          report_prompt: report ? report.prompt : lastExecutedQuestion || null,
+          key_findings: report
+            ? report.synthesis.architectural_implications
+            : copilotResponse?.architectural_implications || [],
+          risks: report
+            ? report.synthesis.contrarian_risks
+            : copilotResponse?.contrarian_risks || [],
+          actions_90_day: report
+            ? report.synthesis.recommended_90_day_actions
+            : copilotResponse?.recommended_90_day_actions || [],
         },
       });
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = filename;
+      a.download = safeFile;
       document.body.appendChild(a);
       a.click();
       a.remove();
       window.URL.revokeObjectURL(url);
-      triggerToast(`Downloaded ${filename} (${(blob.size / 1024).toFixed(1)} KB)`);
+      triggerToast(`Downloaded ${safeFile} (${(blob.size / 1024).toFixed(1)} KB)`);
     } catch (err) {
       triggerToast(`Failed to export ${filename}: ${getErrorMessage(err)}`);
     } finally {
@@ -162,15 +190,21 @@ export function useVectraDeliverables({
     }
   };
 
-  const handleDownloadPptx = () =>
+  const handleDownloadPptx = (reportOverride?: SavedReportItem | null) =>
     downloadDeliverable(
       "/api/export/pptx",
       `VECTRA_Executive_Readout_${variantLens.toUpperCase()}.pptx`,
-      setPptxDownloading
+      setPptxDownloading,
+      reportOverride
     );
 
-  const handleDownloadBriefMarkdown = () =>
-    downloadDeliverable("/api/export/brief", "VECTRA_Executive_Brief.md", setBriefDownloading);
+  const handleDownloadBriefMarkdown = (reportOverride?: SavedReportItem | null) =>
+    downloadDeliverable(
+      "/api/export/brief",
+      "VECTRA_Executive_Brief.md",
+      setBriefDownloading,
+      reportOverride
+    );
 
   const handleOpenCypherModal = async () => {
     setCypherModalOpen(true);
@@ -188,18 +222,26 @@ export function useVectraDeliverables({
     }
   };
 
-  const handleLaunchBoardroomMode = async () => {
+  const handleLaunchBoardroomMode = async (reportOverride?: SavedReportItem | null) => {
     try {
+      const report = reportOverride ?? activeReport ?? null;
       const sourcePool = visibleNodes.length > 0 ? visibleNodes : nodes;
-      const targetIds = lassoNodeIds.length > 0 ? lassoNodeIds : sourcePool.map((n) => n.id);
+      const targetIds =
+        report && report.node_ids.length > 0
+          ? report.node_ids
+          : lassoNodeIds.length > 0
+          ? lassoNodeIds
+          : sourcePool.map((n) => n.id);
       const session = await vectraFetch<PresentSessionPayload>("/api/present/session", {
         method: "POST",
         json: {
-          title: `VECTRA Boardroom Briefing — ${activeVertical}`,
+          title: report ? report.title : `VECTRA Boardroom Briefing — ${activeVertical}`,
           node_ids: targetIds,
-          variant_lens: variantLens,
-          industry_vertical: activeVertical,
-          copilot_synthesis: copilotResponse?.executive_answer || null,
+          variant_lens: report ? report.variant_lens : variantLens,
+          industry_vertical: report ? report.industry_vertical : activeVertical,
+          copilot_synthesis: report
+            ? report.synthesis.executive_answer
+            : copilotResponse?.executive_answer || null,
         },
       });
       window.location.href = `/present/${session.session_id}`;
@@ -252,6 +294,7 @@ export function useVectraDeliverables({
     cypherLoading,
     copilotQuestion,
     setCopilotQuestion,
+    lastExecutedQuestion,
     copilotLoading,
     copilotResponse,
     briefHistory,

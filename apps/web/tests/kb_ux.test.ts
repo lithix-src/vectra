@@ -11,7 +11,18 @@ import {
   getLatestSourceTimestamp,
   sortKnowledgeNodes,
 } from "../src/lib/knowledgeSort.ts";
-import type { CanonicalNodeItem, NodeSourceItem, SavedBriefItem } from "../src/types/vectra.ts";
+import {
+  deriveReportTitle,
+  filterSavedReports,
+  removeSavedReport,
+  upsertSavedReport,
+} from "../src/lib/savedReports.ts";
+import type {
+  CanonicalNodeItem,
+  NodeSourceItem,
+  SavedBriefItem,
+  SavedReportItem,
+} from "../src/types/vectra.ts";
 
 function makeSource(id: string, publishedAt: string): NodeSourceItem {
   return {
@@ -185,5 +196,47 @@ test("briefHistory: formats lens tags, summarizes questions, and upserts/removes
   assert.deepEqual(
     pruned.map((i) => i.brief_id),
     ["b-2"]
+  );
+});
+
+test("savedReports: derives titles, filters by query, and upserts/removes non-mutatingly", () => {
+  assert.equal(deriveReportTitle("   "), "Untitled Intelligence Report");
+  assert.equal(deriveReportTitle("Q4 Boardroom Audit"), "Q4 Boardroom Audit");
+  assert.ok(deriveReportTitle("X".repeat(90), 30).endsWith("…"));
+
+  const mkReport = (id: string, title: string, prompt: string): SavedReportItem => ({
+    report_id: id,
+    title,
+    prompt,
+    report_scheme: "governance_audit",
+    variant_lens: "c_suite",
+    industry_vertical: "Financial Services",
+    node_ids: ["node-jpm-agentic-kyc"],
+    created_at: "2026-11-23T12:00:00Z",
+    updated_at: "2026-11-23T12:00:00Z",
+    synthesis: {
+      executive_answer: "Verified report.",
+      architectural_implications: [],
+      contrarian_risks: [],
+      recommended_90_day_actions: [],
+      citations_used: [],
+      subgraph_node_count: 1,
+      subgraph_edge_count: 0,
+    },
+  });
+
+  const list = upsertSavedReport(
+    [mkReport("r-1", "EU AI Act Audit", "Review Annex IV governance")],
+    mkReport("r-2", "vLLM TCO Study", "Compare GPU KV-cache latency")
+  );
+  assert.deepEqual(
+    list.map((r) => r.report_id),
+    ["r-2", "r-1"]
+  );
+  assert.equal(filterSavedReports(list, "kv-cache").length, 1);
+  assert.equal(filterSavedReports(list, "kv-cache")[0].report_id, "r-2");
+  assert.deepEqual(
+    removeSavedReport(list, "r-2").map((r) => r.report_id),
+    ["r-1"]
   );
 });

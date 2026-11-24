@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from "react";
 import { Clock, Filter, Search, X } from "lucide-react";
 import LeftRailDrawers from "@/components/LeftRailDrawers";
+import SavedReportsLibraryList from "@/components/SavedReportsLibraryList";
 import { NodeContextMatchResult } from "@/lib/contextMatcher";
 import {
   formatRelativeFreshness,
@@ -14,6 +15,7 @@ import { VERTICAL_LIST } from "@/lib/vectraDefaults";
 import {
   CanonicalNodeItem,
   CollectorPacksStatus,
+  SavedReportItem,
   UserIntegrationItem,
   VariantLens,
 } from "@/types/vectra";
@@ -23,14 +25,20 @@ interface LeftRailSnapViewProps {
   totalNodeCount: number;
   nodeMatchMap: Record<string, NodeContextMatchResult>;
   selectedNode: CanonicalNodeItem | null;
+  savedReports: SavedReportItem[];
+  activeReportId: string | null;
+  libraryMode: "topics" | "reports";
   activeVertical: string;
   variantLens: VariantLens;
   contextQuery: string;
   integrations: UserIntegrationItem[];
   collectorStatus: CollectorPacksStatus;
   collectorBusyPackId: string | null;
+  onSetLibraryMode: (mode: "topics" | "reports") => void;
   onChangeContextQuery: (q: string) => void;
   onSelectNode: (id: string) => void;
+  onSelectReport: (report: SavedReportItem) => void;
+  onDeleteReport: (reportId: string) => void;
   onVerticalChange: (vert: string) => void;
   onSimulateInboundNewsletter: () => void;
   onRunPublicCollectors: () => void;
@@ -52,14 +60,20 @@ export default function LeftRailSnapView({
   totalNodeCount,
   nodeMatchMap,
   selectedNode,
+  savedReports,
+  activeReportId,
+  libraryMode,
   activeVertical,
   variantLens,
   contextQuery,
   integrations,
   collectorStatus,
   collectorBusyPackId,
+  onSetLibraryMode,
   onChangeContextQuery,
   onSelectNode,
+  onSelectReport,
+  onDeleteReport,
   onVerticalChange,
   onSimulateInboundNewsletter,
   onRunPublicCollectors,
@@ -78,43 +92,75 @@ export default function LeftRailSnapView({
       id="left-rail-snap-view"
       className="col-span-1 lg:col-span-3 border-b lg:border-b-0 lg:border-r border-slate-800/90 bg-[#0D131F] flex flex-col min-h-0 lg:overflow-hidden p-3 gap-3"
     >
-      {/* 1. Calm Search + Compact Sort & Filters Trigger */}
+      {/* 1. Calm Library Switcher (Topics | Saved Reports) + Search */}
       <div className="shrink-0 space-y-2">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-baseline gap-2 min-w-0">
-            <span className="text-xs font-semibold text-slate-100">Library</span>
-            <span className="text-[11px] text-slate-400">
-              {contextQuery.trim()
-                ? `${sortedNodes.length} matching`
-                : `${nodes.length} of ${totalNodeCount} topics`}
-            </span>
-          </div>
-          <div className="flex items-center bg-[#090D14] p-0.5 rounded-md border border-slate-800 shrink-0">
+          <div className="flex items-center bg-[#090D14] p-0.5 rounded-md border border-slate-800">
             <button
-              id="sort-mode-ranked-btn"
+              id="library-mode-topics-btn"
               type="button"
-              onClick={() => setSortMode("ranked")}
-              className={`px-2 py-0.5 rounded text-[10.5px] font-medium transition ${
-                sortMode === "ranked"
+              onClick={() => onSetLibraryMode("topics")}
+              className={`px-2 py-0.5 rounded text-[11px] font-medium transition ${
+                libraryMode === "topics"
+                  ? "bg-slate-800 text-slate-100 font-semibold"
+                  : "text-slate-400 hover:text-slate-200"
+              }`}
+            >
+              Topics ({totalNodeCount})
+            </button>
+            <button
+              id="library-mode-reports-btn"
+              type="button"
+              onClick={() => onSetLibraryMode("reports")}
+              className={`px-2 py-0.5 rounded text-[11px] font-medium transition ${
+                libraryMode === "reports"
                   ? "bg-sky-500/20 text-sky-200 font-semibold"
                   : "text-slate-400 hover:text-slate-200"
               }`}
             >
-              Ranked
-            </button>
-            <button
-              id="sort-mode-latest-btn"
-              type="button"
-              onClick={() => setSortMode("latest")}
-              className={`px-2 py-0.5 rounded text-[10.5px] font-medium transition ${
-                sortMode === "latest"
-                  ? "bg-emerald-500/20 text-emerald-200 font-semibold"
-                  : "text-slate-400 hover:text-slate-200"
-              }`}
-            >
-              Latest
+              Reports ({savedReports.length})
             </button>
           </div>
+          {libraryMode === "topics" ? (
+            <div className="flex items-center bg-[#090D14] p-0.5 rounded-md border border-slate-800 shrink-0">
+              <button
+                id="sort-mode-ranked-btn"
+                type="button"
+                onClick={() => setSortMode("ranked")}
+                className={`px-2 py-0.5 rounded text-[10.5px] font-medium transition ${
+                  sortMode === "ranked"
+                    ? "bg-sky-500/20 text-sky-200 font-semibold"
+                    : "text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                Ranked
+              </button>
+              <button
+                id="sort-mode-latest-btn"
+                type="button"
+                onClick={() => setSortMode("latest")}
+                className={`px-2 py-0.5 rounded text-[10.5px] font-medium transition ${
+                  sortMode === "latest"
+                    ? "bg-emerald-500/20 text-emerald-200 font-semibold"
+                    : "text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                Latest
+              </button>
+            </div>
+          ) : (
+            <span className="text-[11px] text-slate-400">{savedReports.length} saved</span>
+          )}
+        </div>
+
+        <div className="flex items-center justify-between text-[10.5px] text-slate-500 px-0.5">
+          <span>
+            {libraryMode === "reports"
+              ? "Select a report to view & export its specific output"
+              : contextQuery.trim()
+              ? `${sortedNodes.length} matching topics`
+              : `${nodes.length} of ${totalNodeCount} topics`}
+          </span>
         </div>
 
         <div className="flex items-center gap-1.5">
@@ -235,13 +281,21 @@ export default function LeftRailSnapView({
         )}
       </div>
 
-      {/* 2. Clean, Uncluttered Topic Feed */}
+      {/* 2. Clean, Uncluttered Topic or Saved Reports Feed */}
       <div
         id="left-library-scroll-list"
         data-lens={variantLens}
         className="flex-1 min-h-[260px] max-h-[460px] lg:min-h-0 lg:max-h-none overflow-y-auto overscroll-contain space-y-2 pr-1"
       >
-        {sortedNodes.length === 0 ? (
+        {libraryMode === "reports" ? (
+          <SavedReportsLibraryList
+            reports={savedReports}
+            activeReportId={activeReportId}
+            searchQuery={contextQuery}
+            onSelectReport={onSelectReport}
+            onDeleteReport={onDeleteReport}
+          />
+        ) : sortedNodes.length === 0 ? (
           <div className="p-3 rounded-lg bg-[#090D14] border border-slate-800 text-xs text-slate-400">
             No topics match “{contextQuery}” in {activeVertical}.
           </div>

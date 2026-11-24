@@ -20,6 +20,7 @@ export default function VectraAdvisoryWorkspace() {
   const ws = useVectraWorkspace();
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [hasSignedToken, setHasSignedToken] = useState(false);
+  const [libraryMode, setLibraryMode] = useState<"topics" | "reports">("topics");
 
   useEffect(() => {
     try {
@@ -82,9 +83,9 @@ export default function VectraAdvisoryWorkspace() {
         }}
         onOpenIngestModal={() => ws.setIngestModalOpen(true)}
         onOpenCmdk={() => ws.setCmdkOpen(true)}
-        onLaunchBoardroom={ws.handleLaunchBoardroomMode}
-        onDownloadPptx={ws.handleDownloadPptx}
-        onDownloadBriefMarkdown={ws.handleDownloadBriefMarkdown}
+        onLaunchBoardroom={() => ws.handleLaunchBoardroomMode()}
+        onDownloadPptx={() => ws.handleDownloadPptx()}
+        onDownloadBriefMarkdown={() => ws.handleDownloadBriefMarkdown()}
       />
 
       {ws.statusToast && (
@@ -104,14 +105,26 @@ export default function VectraAdvisoryWorkspace() {
           totalNodeCount={ws.nodes.length}
           nodeMatchMap={ws.nodeMatchMap}
           selectedNode={ws.selectedNode}
+          savedReports={ws.savedReports}
+          activeReportId={ws.activeReportId}
+          libraryMode={libraryMode}
           activeVertical={ws.activeVertical}
           variantLens={ws.variantLens}
           contextQuery={ws.contextQuery}
           integrations={ws.integrations}
           collectorStatus={ws.collectorStatus}
           collectorBusyPackId={ws.collectorBusyPackId}
+          onSetLibraryMode={setLibraryMode}
           onChangeContextQuery={ws.setContextQuery}
-          onSelectNode={ws.setSelectedNodeId}
+          onSelectNode={(id) => {
+            ws.setActiveReportId(null);
+            ws.setSelectedNodeId(id);
+          }}
+          onSelectReport={(report) => {
+            ws.setActiveReportId(report.report_id);
+            ws.setCenterMode("reader");
+          }}
+          onDeleteReport={ws.handleDeleteSavedReport}
           onVerticalChange={ws.handleVerticalChange}
           onSimulateInboundNewsletter={ws.handleSimulateInboundNewsletter}
           onRunPublicCollectors={ws.handleRunPublicCollectors}
@@ -131,6 +144,10 @@ export default function VectraAdvisoryWorkspace() {
           allEdges={ws.edges}
           nodeMatchMap={ws.nodeMatchMap}
           selectedNode={ws.selectedNode}
+          activeReport={ws.activeReport}
+          reportRegenerating={ws.reportRegenerating}
+          pptxDownloading={ws.pptxDownloading}
+          briefDownloading={ws.briefDownloading}
           centerMode={ws.centerMode}
           readerTab={readerTab}
           agentDrawerOpen={ws.agentDrawerOpen}
@@ -144,6 +161,15 @@ export default function VectraAdvisoryWorkspace() {
           weightSliderValue={ws.weightSliderValue}
           onSetCenterMode={ws.setCenterMode}
           onSetReaderTab={(tab) => ws.setRightTab(tab)}
+          onCloseActiveReport={() => {
+            ws.setActiveReportId(null);
+            setLibraryMode("topics");
+          }}
+          onUpdateReport={ws.handleUpdateReport}
+          onDeleteReport={ws.handleDeleteSavedReport}
+          onLaunchBoardroom={() => ws.handleLaunchBoardroomMode(ws.activeReport)}
+          onDownloadPptx={() => ws.handleDownloadPptx(ws.activeReport)}
+          onDownloadBriefMarkdown={() => ws.handleDownloadBriefMarkdown(ws.activeReport)}
           onSetRelationFilter={ws.setRelationFilter}
           onToggleLassoMode={() => {
             const nextState = !ws.lassoModeActive;
@@ -182,19 +208,37 @@ export default function VectraAdvisoryWorkspace() {
           nodes={ws.nodes}
           lassoNodeIds={ws.lassoNodeIds}
           variantLens={ws.variantLens}
+          lastQuestion={ws.lastExecutedQuestion || ws.copilotQuestion}
           copilotLoading={ws.copilotLoading}
           copilotResponse={ws.copilotResponse}
+          reportSaving={ws.reportSaving}
           briefHistory={ws.briefHistory}
           activeBriefId={ws.activeBriefId}
           pptxDownloading={ws.pptxDownloading}
           briefDownloading={ws.briefDownloading}
           onClose={() => ws.setAgentDrawerOpen(false)}
-          onSelectNode={ws.setSelectedNodeId}
+          onSelectNode={(id) => {
+            ws.setActiveReportId(null);
+            ws.setSelectedNodeId(id);
+          }}
+          onSaveAsReport={async (title) => {
+            const saved = await ws.handleSaveReport({
+              title,
+              prompt: ws.lastExecutedQuestion || ws.copilotQuestion || title,
+              nodeIds: scopedNodes.map((n) => n.id),
+              synthesis: ws.copilotResponse,
+            });
+            if (saved) {
+              setLibraryMode("reports");
+              ws.setCenterMode("reader");
+              ws.setAgentDrawerOpen(false);
+            }
+          }}
           onSelectSavedBrief={ws.handleSelectSavedBrief}
           onDeleteSavedBrief={ws.handleDeleteSavedBrief}
           onRunPresetQuestion={handleAgentWorkflowRun}
-          onDownloadPptx={ws.handleDownloadPptx}
-          onDownloadBriefMarkdown={ws.handleDownloadBriefMarkdown}
+          onDownloadPptx={() => ws.handleDownloadPptx(null)}
+          onDownloadBriefMarkdown={() => ws.handleDownloadBriefMarkdown(null)}
         />
       </div>
 
@@ -264,8 +308,8 @@ export default function VectraAdvisoryWorkspace() {
         nodes={ws.nodes}
         onSelectLens={ws.setVariantLens}
         onSelectNode={ws.setSelectedNodeId}
-        onDownloadPptx={ws.handleDownloadPptx}
-        onDownloadBriefMarkdown={ws.handleDownloadBriefMarkdown}
+        onDownloadPptx={() => ws.handleDownloadPptx()}
+        onDownloadBriefMarkdown={() => ws.handleDownloadBriefMarkdown()}
         onOpenCollectorModal={() => {
           ws.fetchCollectorPacks();
           ws.setCollectorModalOpen(true);
