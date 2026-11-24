@@ -32,7 +32,7 @@ interface LeftRailSnapViewProps {
   variantLens: VariantLens;
   contextQuery: string;
   integrations: UserIntegrationItem[];
-  collectorStatus: CollectorPacksStatus;
+  collectorStatus: CollectorPacksStatus | null;
   collectorBusyPackId: string | null;
   onSetLibraryMode: (mode: "topics" | "reports") => void;
   onChangeContextQuery: (q: string) => void;
@@ -40,7 +40,6 @@ interface LeftRailSnapViewProps {
   onSelectReport: (report: SavedReportItem) => void;
   onDeleteReport: (reportId: string) => void;
   onVerticalChange: (vert: string) => void;
-  onSimulateInboundNewsletter: () => void;
   onRunPublicCollectors: () => void;
   onOpenCollectorModal: () => void;
   onRefreshIntegration: (provider: string) => void;
@@ -75,7 +74,6 @@ export default function LeftRailSnapView({
   onSelectReport,
   onDeleteReport,
   onVerticalChange,
-  onSimulateInboundNewsletter,
   onRunPublicCollectors,
   onOpenCollectorModal,
   onRefreshIntegration,
@@ -270,7 +268,6 @@ export default function LeftRailSnapView({
                 collectorStatus={collectorStatus}
                 collectorBusyPackId={collectorBusyPackId}
                 onSelectNode={onSelectNode}
-                onSimulateInboundNewsletter={onSimulateInboundNewsletter}
                 onRunPublicCollectors={onRunPublicCollectors}
                 onOpenCollectorModal={onOpenCollectorModal}
                 onRefreshIntegration={onRefreshIntegration}

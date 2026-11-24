@@ -144,6 +144,7 @@ export function useVectraWorkspace() {
     activeVertical,
     variantLens,
     lassoNodeIds,
+    defaultNodeId: selectedNode?.id ?? nodes[0]?.id ?? null,
     fetchWorkspaceData,
     triggerToast,
   });

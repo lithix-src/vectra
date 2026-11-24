@@ -42,6 +42,7 @@ from auth import (  # noqa: E402
 from graph_service import (  # noqa: E402
     build_rls_graph_payload,
     build_safe_cypher_query,
+    execute_safe_cypher_query,
     sync_consultant_note_and_wikilinks,
 )
 from llm_runtime import (  # noqa: E402
@@ -216,19 +217,9 @@ async def get_apache_age_cypher_query(
     """Return (and optionally execute) the Apache AGE openCypher query for the active RLS subgraph."""
     ctx = coerce_tenant_context(tenant, tenant_user_id, tenant_org_id)
     if execute:
-        import graph_service
-
-        exec_fn = getattr(graph_service, "execute_safe_cypher_query", None)
-        if callable(exec_fn):
-            return await exec_fn(vertical=vertical, tenant_user_id=ctx.user_id, tenant_org_id=ctx.org_id)
-        base = build_safe_cypher_query(vertical=vertical, tenant_user_id=ctx.user_id, tenant_org_id=ctx.org_id)
-        return {
-            **base,
-            "tenant": {"user_id": ctx.user_id, "org_id": ctx.org_id},
-            "execution_backend": "relational_fallback",
-            "row_count": 0,
-            "rows": [],
-        }
+        return await execute_safe_cypher_query(
+            vertical=vertical, tenant_user_id=ctx.user_id, tenant_org_id=ctx.org_id
+        )
     return build_safe_cypher_query(vertical=vertical, tenant_user_id=ctx.user_id, tenant_org_id=ctx.org_id)
 
 
@@ -280,7 +271,7 @@ async def create_manual_edge(
                 relation_type=req.relation_type,
                 weight=req.weight,
                 is_user_created=True,
-                consultant_note=req.consultant_note or "Created interactively by Erik on canvas",
+                consultant_note=req.consultant_note or f"Created interactively by {ctx.user_id}",
                 visibility="user_private",
                 owner_org_id=ctx.org_id,
                 owner_user_id=ctx.user_id,

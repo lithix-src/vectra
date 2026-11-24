@@ -2,7 +2,7 @@
 
 import React from "react";
 import { Cpu, ShieldCheck, X } from "lucide-react";
-import { DEFAULT_MCP_TOOLS, LLM_PROVIDER_PRESETS } from "@/lib/vectraDefaults";
+import { LLM_PROVIDER_PRESETS } from "@/lib/vectraDefaults";
 import {
   LocalLLMProvider,
   LocalLLMStatus,
@@ -12,7 +12,7 @@ import {
 interface RuntimeAndGatewayModalsProps {
   llmModalOpen: boolean;
   onCloseLLMModal: () => void;
-  llmStatus: LocalLLMStatus;
+  llmStatus: LocalLLMStatus | null;
   llmProviderInput: LocalLLMProvider;
   llmBaseUrlInput: string;
   llmModelInput: string;
@@ -93,17 +93,21 @@ export default function RuntimeAndGatewayModals({
                     Sovereign Policy: VECTRA_BLOCK_COMMERCIAL_LLMS=true
                   </div>
                   <div className="text-slate-400 text-[10px] mt-0.5">
-                    {llmStatus.status_detail}
+                    {llmStatus?.status_detail || "Probing live Local LLM runtime via /api/llm/status..."}
                   </div>
                 </div>
                 <span
                   className={`px-2 py-0.5 rounded text-[10px] uppercase font-bold shrink-0 ${
-                    llmStatus.daemon_online
+                    llmStatus?.daemon_online
                       ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
                       : "bg-amber-500/20 text-amber-300 border border-amber-500/40"
                   }`}
                 >
-                  {llmStatus.daemon_online ? "Daemon Online" : "Fallback Active"}
+                  {!llmStatus
+                    ? "Loading..."
+                    : llmStatus.daemon_online
+                    ? "Daemon Online"
+                    : "Fallback Active"}
                 </span>
               </div>
 
@@ -168,9 +172,9 @@ export default function RuntimeAndGatewayModals({
                   className="w-full bg-[#090D14] border border-slate-700 rounded px-2.5 py-1.5 text-slate-100 font-mono text-xs mb-1.5"
                 />
                 <div className="flex flex-wrap gap-1">
-                  {(llmStatus.discovered_models.length > 0
+                  {(llmStatus?.discovered_models?.length
                     ? llmStatus.discovered_models
-                    : llmStatus.recommended_models
+                    : llmStatus?.recommended_models || []
                   ).map((m) => (
                     <button
                       key={m}
@@ -253,17 +257,27 @@ export default function RuntimeAndGatewayModals({
                   Configured MCP Servers & Scoped Tools (Click to Test JSON-RPC 2.0 `tools/call`)
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  {(mcpStatus?.tools || DEFAULT_MCP_TOOLS).map((t) => (
-                    <button
-                      key={t.name}
-                      type="button"
-                      onClick={() => onTestMCPToolCall(t.name)}
-                      className="px-2.5 py-1.5 rounded bg-[#090D14] hover:bg-sky-500/20 border border-slate-700 hover:border-sky-400 text-sky-300 text-[11px] flex items-center gap-1.5 transition"
-                    >
-                      <span>▶ {t.name}</span>
-                      <span className="text-[9px] text-slate-400">({t.required_scope})</span>
-                    </button>
-                  ))}
+                  {!mcpStatus ? (
+                    <span className="text-[11px] text-slate-400">
+                      Loading live MCP tool catalog from /api/mcp/status...
+                    </span>
+                  ) : mcpStatus.tools.length === 0 ? (
+                    <span className="text-[11px] text-slate-400">
+                      No MCP tools registered on gateway.
+                    </span>
+                  ) : (
+                    mcpStatus.tools.map((t) => (
+                      <button
+                        key={t.name}
+                        type="button"
+                        onClick={() => onTestMCPToolCall(t.name)}
+                        className="px-2.5 py-1.5 rounded bg-[#090D14] hover:bg-sky-500/20 border border-slate-700 hover:border-sky-400 text-sky-300 text-[11px] flex items-center gap-1.5 transition"
+                      >
+                        <span>▶ {t.name}</span>
+                        <span className="text-[9px] text-slate-400">({t.required_scope})</span>
+                      </button>
+                    ))
+                  )}
                 </div>
               </div>
 

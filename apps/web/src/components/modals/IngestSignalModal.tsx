@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { PlusCircle, X } from "lucide-react";
-import { getErrorMessage, vectraFetch } from "@/lib/apiClient";
+import { DEFAULT_TENANT_USER_ID, getErrorMessage, vectraFetch } from "@/lib/apiClient";
 import { VERTICAL_LIST } from "@/lib/vectraDefaults";
 
 export interface IngestSignalModalProps {
@@ -30,18 +30,10 @@ export function IngestSignalModal({
   onTriggerToast,
 }: IngestSignalModalProps) {
   const [ingestSubmitting, setIngestSubmitting] = useState<boolean>(false);
-  const [ingestTitle, setIngestTitle] = useState<string>(
-    "Deterministic Temporal DAGs & vLLM Grammar Masking in Tier-1 AML"
-  );
-  const [ingestQuote, setIngestQuote] = useState<string>(
-    "Production audit across 14M wire settlements confirmed 61% manual review reduction with zero ungrounded tool invocations when combining Temporal state graphs with Outlines JSON-schema decoding."
-  );
-  const [ingestUrl, setIngestUrl] = useState<string>(
-    "https://stratechery.com/2026/deterministic-banking-agents-audit/"
-  );
-  const [ingestSourceName, setIngestSourceName] = useState<string>(
-    "Stratechery Executive Dispatch"
-  );
+  const [ingestTitle, setIngestTitle] = useState<string>("");
+  const [ingestQuote, setIngestQuote] = useState<string>("");
+  const [ingestUrl, setIngestUrl] = useState<string>("");
+  const [ingestSourceName, setIngestSourceName] = useState<string>("");
   const [ingestLicense, setIngestLicense] = useState<"subscriber_licensed" | "public">(
     "subscriber_licensed"
   );
@@ -54,7 +46,9 @@ export function IngestSignalModal({
 
   const handleIngestCustomSignal = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!ingestTitle.trim() || !ingestQuote.trim()) return;
+    if (!ingestTitle.trim() || !ingestQuote.trim() || !ingestUrl.trim() || !ingestSourceName.trim()) {
+      return;
+    }
     setIngestSubmitting(true);
     try {
       const data = await vectraFetch<IngestSignalResponse>("/api/signals/ingest", {
@@ -62,10 +56,10 @@ export function IngestSignalModal({
         json: {
           title: ingestTitle.trim(),
           exact_quote: ingestQuote.trim(),
-          direct_url: ingestUrl.trim() || "https://sec.gov/edgar",
+          direct_url: ingestUrl.trim(),
           source_type: ingestLicense === "subscriber_licensed" ? "newsletter" : "eng_blog",
-          source_name: ingestSourceName.trim() || "VECTRA Field Dispatch",
-          author_handle: "@erik_vectra_ai",
+          source_name: ingestSourceName.trim(),
+          author_handle: `@${DEFAULT_TENANT_USER_ID}`,
           authority_tier: 1,
           provenance_license: ingestLicense,
           visibility: ingestVisibility,
@@ -76,6 +70,10 @@ export function IngestSignalModal({
       const actionLabel = clusterResult?.clustered_into_existing
         ? `Merged into "${clusterResult.node_title}" (similarity ${clusterResult.cosine_similarity})`
         : `Created topic "${clusterResult?.node_title || ingestTitle}"`;
+      setIngestTitle("");
+      setIngestQuote("");
+      setIngestUrl("");
+      setIngestSourceName("");
       await onSignalIngested(clusterResult?.node_id, `Knowledge added: ${actionLabel}`);
       onClose();
     } catch (err) {
@@ -123,7 +121,8 @@ export function IngestSignalModal({
               required
               value={ingestTitle}
               onChange={(e) => setIngestTitle(e.target.value)}
-              className="w-full bg-[#090D14] border border-slate-700 focus:border-sky-400 rounded-md px-3 py-2 text-xs text-slate-100 focus:outline-none"
+              placeholder="e.g. Disaggregated vLLM Prefill/Decode Production Benchmark"
+              className="w-full bg-[#090D14] border border-slate-700 focus:border-sky-400 rounded-md px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none"
             />
           </div>
 
@@ -140,7 +139,8 @@ export function IngestSignalModal({
               required
               value={ingestQuote}
               onChange={(e) => setIngestQuote(e.target.value)}
-              className="w-full bg-[#090D14] border border-slate-700 focus:border-sky-400 rounded-md px-3 py-2 text-xs text-slate-100 focus:outline-none leading-relaxed"
+              placeholder="Paste the verified verbatim quote, filing excerpt, or field metric..."
+              className="w-full bg-[#090D14] border border-slate-700 focus:border-sky-400 rounded-md px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none leading-relaxed"
             />
           </div>
 
@@ -158,7 +158,8 @@ export function IngestSignalModal({
                 required
                 value={ingestSourceName}
                 onChange={(e) => setIngestSourceName(e.target.value)}
-                className="w-full bg-[#090D14] border border-slate-700 focus:border-sky-400 rounded-md px-3 py-2 text-xs text-slate-100 focus:outline-none"
+                placeholder="e.g. SEC Form 8-K, Engineering Blog, Newsletter"
+                className="w-full bg-[#090D14] border border-slate-700 focus:border-sky-400 rounded-md px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none"
               />
             </div>
             <div>
@@ -174,7 +175,8 @@ export function IngestSignalModal({
                 required
                 value={ingestUrl}
                 onChange={(e) => setIngestUrl(e.target.value)}
-                className="w-full bg-[#090D14] border border-slate-700 focus:border-sky-400 rounded-md px-3 py-2 text-xs text-slate-100 focus:outline-none font-mono"
+                placeholder="https://..."
+                className="w-full bg-[#090D14] border border-slate-700 focus:border-sky-400 rounded-md px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none font-mono"
               />
             </div>
           </div>

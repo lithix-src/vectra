@@ -9,9 +9,9 @@ import {
   Clock,
   Copy,
   KeyRound,
-  Mail,
   RefreshCw,
 } from "lucide-react";
+import { DEFAULT_TENANT_USER_ID } from "@/lib/apiClient";
 import {
   CanonicalNodeItem,
   CollectorPacksStatus,
@@ -22,10 +22,9 @@ interface LeftRailDrawersProps {
   nodes: CanonicalNodeItem[];
   selectedNode: CanonicalNodeItem | null;
   integrations: UserIntegrationItem[];
-  collectorStatus: CollectorPacksStatus;
+  collectorStatus: CollectorPacksStatus | null;
   collectorBusyPackId: string | null;
   onSelectNode: (id: string) => void;
-  onSimulateInboundNewsletter: () => void;
   onRunPublicCollectors: () => void;
   onOpenCollectorModal: () => void;
   onRefreshIntegration: (provider: string) => void;
@@ -39,7 +38,6 @@ export default function LeftRailDrawers({
   collectorStatus,
   collectorBusyPackId,
   onSelectNode,
-  onSimulateInboundNewsletter,
   onRunPublicCollectors,
   onOpenCollectorModal,
   onRefreshIntegration,
@@ -48,8 +46,10 @@ export default function LeftRailDrawers({
   const [heatmapOpen, setHeatmapOpen] = useState<boolean>(false);
   const [authDrawerOpen, setAuthDrawerOpen] = useState<boolean>(false);
   const [copiedEmail, setCopiedEmail] = useState<boolean>(false);
-  const enabledPacks = collectorStatus.packs.filter((p) => p.schedule.enabled).length;
+  const totalPacks = collectorStatus?.packs.length ?? 0;
+  const enabledPacks = collectorStatus?.packs.filter((p) => p.schedule.enabled).length ?? 0;
   const expiringCount = integrations.filter((i) => i.status !== "healthy").length;
+  const inboundAlias = `intel+${DEFAULT_TENANT_USER_ID}@ingest.vectra.ai`;
 
   return (
     <>
@@ -119,15 +119,15 @@ export default function LeftRailDrawers({
             <div className="p-2 rounded bg-[#090D14] border border-slate-800 space-y-1.5">
               <div className="flex items-center justify-between gap-1">
                 <code id="inbound-newsletter-email-alias" className="text-[10px] font-mono text-sky-300 truncate">
-                  intel+erik@ingest.vectra.ai
+                  {inboundAlias}
                 </code>
                 <button
                   id="copy-ingest-email-btn"
                   type="button"
                   onClick={() => {
-                    navigator.clipboard?.writeText("intel+erik@ingest.vectra.ai");
+                    navigator.clipboard?.writeText(inboundAlias);
                     setCopiedEmail(true);
-                    onTriggerToast("Copied intel+erik@ingest.vectra.ai to clipboard");
+                    onTriggerToast(`Copied ${inboundAlias} to clipboard`);
                     setTimeout(() => setCopiedEmail(false), 2000);
                   }}
                   className="px-1.5 py-0.5 rounded bg-slate-800 text-[10px] font-mono text-slate-200 flex items-center gap-1 shrink-0"
@@ -138,14 +138,6 @@ export default function LeftRailDrawers({
               </div>
               <div className="grid grid-cols-2 gap-1">
                 <button
-                  id="simulate-inbound-newsletter-btn"
-                  type="button"
-                  onClick={onSimulateInboundNewsletter}
-                  className="py-1 px-1.5 rounded bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-[9px] font-mono uppercase flex items-center justify-center gap-1"
-                >
-                  <Mail className="w-2.5 h-2.5" /> Webhook
-                </button>
-                <button
                   id="run-public-collectors-btn"
                   type="button"
                   disabled={collectorBusyPackId === "all"}
@@ -154,18 +146,16 @@ export default function LeftRailDrawers({
                 >
                   <RefreshCw className="w-2.5 h-2.5" /> {collectorBusyPackId === "all" ? "Sync..." : "Sync Feeds"}
                 </button>
+                <button
+                  id="left-rail-open-collector-scheduler-btn"
+                  type="button"
+                  onClick={onOpenCollectorModal}
+                  className="py-1 px-1.5 rounded bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[9px] font-mono uppercase flex items-center justify-center gap-1"
+                >
+                  <Clock className="w-2.5 h-2.5 text-amber-400" />
+                  <span className="text-emerald-400">{enabledPacks}/{totalPacks}</span>
+                </button>
               </div>
-              <button
-                id="left-rail-open-collector-scheduler-btn"
-                type="button"
-                onClick={onOpenCollectorModal}
-                className="w-full py-1 px-2 rounded bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[9px] font-mono uppercase flex items-center justify-between"
-              >
-                <span className="flex items-center gap-1">
-                  <Clock className="w-2.5 h-2.5 text-amber-400" /> Schedules
-                </span>
-                <span className="text-emerald-400">{enabledPacks}/{collectorStatus.packs.length} ACTIVE</span>
-              </button>
             </div>
 
             {integrations.map((integ) => (

@@ -126,7 +126,6 @@ export default function VectraAdvisoryWorkspace() {
           }}
           onDeleteReport={ws.handleDeleteSavedReport}
           onVerticalChange={ws.handleVerticalChange}
-          onSimulateInboundNewsletter={ws.handleSimulateInboundNewsletter}
           onRunPublicCollectors={ws.handleRunPublicCollectors}
           onOpenCollectorModal={() => {
             ws.fetchCollectorPacks();

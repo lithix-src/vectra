@@ -30,8 +30,8 @@ flowchart LR
         G2["Gate 2: Modular LOC Budget (<= 420 Lines)"]
         G3["Gate 3: Postgres 17 ENABLE + FORCE RLS (5/5 Tables)"]
         G4["Gate 4: Python Bytecode Compile"]
-        G5["Gate 5: 15 UI DOM Test-IDs + tsc --noEmit"]
-        G6["Gate 6: 14-Stage E2E Functional & Security Suite"]
+        G5["Gate 5: 15 UI DOM Test-IDs + tsc --noEmit --noUnusedLocals"]
+        G6["Gate 6: 14-Stage E2E + Pytest + Web TS Unit Tests"]
     end
 
     subgraph Deploy["Runtime & Container Stack"]
@@ -74,8 +74,8 @@ GitHub Actions is intentionally disabled (`enabled=false` on GitHub via `uv run 
 2. **Gate 2 — Modular File-Size Budget (`<= 350 + 20% = 420` Lines)**: Audits all authored files across the monorepo and fails if any file exceeds `420` lines, enforcing clean decomposition via Python/TS imports and Markdown links.
 3. **Gate 3 — Multi-Tenant RLS DDL Audit**: Verifies both `ENABLE ROW LEVEL SECURITY;` and `FORCE ROW LEVEL SECURITY;` across all 5 core tables in [`init_extensions_and_rls.sql`](./packages/db/sql/init_extensions_and_rls.sql).
 4. **Gate 4 — Python Syntax & Bytecode Audit**: Compiles all modules across `packages/db`, `apps/api`, `apps/workers`, and `scripts`.
-5. **Gate 5 — UI DOM Test-ID Contract & Strict TypeScript (`tsc --noEmit`)**: Scans modular React components under `apps/web/src/**/*.tsx` for all 15 required UI DOM anchors (including `#target-context-expression-input`, `#context-match-rationale-card`, `#right-tab-associations`, `#data-association-navigator`, and `#collector-scheduler-modal`) and runs `tsc --noEmit`.
-6. **Gate 6 — 14-Stage End-to-End Verification Suite**: Executes [`verify_vectra_stack.py`](./packages/db/verify_vectra_stack.py) validating RLS isolation, `AES-256-GCM` KMS + `HKDF-SHA256`, dynamic `Composite_Score` math, `[[Wikilink]]` edge sync, idempotent webhook/collector clustering, sanitized 3-tier RLS Cypher, `.pptx`/`.md` exports, Sovereign Local LLM (`ollama` + zero-commercial guardrail), and Zero-Trust MCP Gateway mediation.
+5. **Gate 5 — UI DOM Test-ID Contract & Strict TypeScript (`tsc --noEmit --noUnusedLocals`)**: Scans modular React components under `apps/web/src/**/*.tsx` for all 15 required UI DOM anchors (including `#target-context-expression-input`, `#context-match-rationale-card`, `#right-tab-associations`, `#data-association-navigator`, and `#collector-scheduler-modal`) and runs `tsc --noEmit --noUnusedLocals`.
+6. **Gate 6 — 14-Stage End-to-End Verification Suite & Automated Tests**: Executes [`verify_vectra_stack.py`](./packages/db/verify_vectra_stack.py) validating RLS isolation, `AES-256-GCM` KMS + `HKDF-SHA256`, dynamic `Composite_Score` math, `[[Wikilink]]` edge sync, idempotent webhook/collector clustering, sanitized 3-tier RLS Cypher, `.pptx`/`.md` exports, Sovereign Local LLM (`ollama` + zero-commercial guardrail), and Zero-Trust MCP Gateway mediation, followed by the full [`tests/`](./tests) `pytest` suite and native Node TypeScript unit tests (plus live WSL Chromium Playwright E2E under [`e2e/`](./e2e)).
 
 ---
 

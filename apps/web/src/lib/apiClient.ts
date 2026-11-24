@@ -1,5 +1,8 @@
-export const DEFAULT_TENANT_USER_ID = "erik";
-export const DEFAULT_TENANT_ORG_ID = "vectra-advisory";
+export const DEFAULT_TENANT_USER_ID =
+  (typeof process !== "undefined" && process.env.NEXT_PUBLIC_VECTRA_USER_ID?.trim()) || "erik";
+export const DEFAULT_TENANT_ORG_ID =
+  (typeof process !== "undefined" && process.env.NEXT_PUBLIC_VECTRA_ORG_ID?.trim()) ||
+  "vectra-advisory";
 export const VECTRA_AUTH_TOKEN_KEY = "vectra_auth_token";
 
 export class VectraApiError extends Error {

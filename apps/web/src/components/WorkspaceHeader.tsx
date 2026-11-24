@@ -27,8 +27,8 @@ import {
 interface WorkspaceHeaderProps {
   variantLens: VariantLens;
   onSelectLens: (lens: VariantLens, toastMsg: string) => void;
-  llmStatus: LocalLLMStatus;
-  collectorStatus: CollectorPacksStatus;
+  llmStatus: LocalLLMStatus | null;
+  collectorStatus: CollectorPacksStatus | null;
   pptxDownloading: boolean;
   briefDownloading: boolean;
   hasSignedToken: boolean;
@@ -69,7 +69,7 @@ export default function WorkspaceHeader({
 }: WorkspaceHeaderProps) {
   const [openMenu, setOpenMenu] = useState<"export" | "system" | null>(null);
   const menusRef = useRef<HTMLDivElement>(null);
-  const enabledPacks = collectorStatus.packs.filter((p) => p.schedule.enabled).length;
+  const enabledPacks = collectorStatus?.packs.filter((p) => p.schedule.enabled).length ?? 0;
 
   useEffect(() => {
     if (!openMenu) return;
@@ -247,7 +247,7 @@ export default function WorkspaceHeader({
           >
             <span
               className={`w-1.5 h-1.5 rounded-full ${
-                llmStatus.daemon_online ? "bg-emerald-400" : "bg-amber-400"
+                llmStatus?.daemon_online ? "bg-emerald-400" : "bg-amber-400"
               }`}
             />
             <Settings className="w-3.5 h-3.5" />
@@ -279,7 +279,7 @@ export default function WorkspaceHeader({
                   <span className="truncate">Local AI Engine</span>
                 </span>
                 <span className="text-[10px] font-mono text-slate-400 truncate max-w-[90px]">
-                  {llmStatus.provider}
+                  {llmStatus?.provider || "syncing..."}
                 </span>
               </button>
               <button

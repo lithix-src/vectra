@@ -13,7 +13,7 @@ import {
 interface CollectorAndCmdkModalsProps {
   collectorModalOpen: boolean;
   onCloseCollectorModal: () => void;
-  collectorStatus: CollectorPacksStatus;
+  collectorStatus: CollectorPacksStatus | null;
   collectorAllowLiveHttp: boolean;
   collectorBusyPackId: string | null;
   onToggleAllowLiveHttp: (val: boolean) => void;
@@ -217,11 +217,11 @@ export default function CollectorAndCmdkModals({
                   <div className="text-[10px] text-slate-400 uppercase">
                     Queue:{" "}
                     <span className="text-sky-300 font-semibold">
-                      {collectorStatus.worker_queue}
+                      {collectorStatus?.worker_queue || "Loading from API..."}
                     </span>
                   </div>
                   <div className="text-[10px] text-slate-500">
-                    SEC EDGAR User-Agent: {collectorStatus.sec_edgar_user_agent}
+                    SEC EDGAR User-Agent: {collectorStatus?.sec_edgar_user_agent || "Loading..."}
                   </div>
                 </div>
 
@@ -250,7 +250,11 @@ export default function CollectorAndCmdkModals({
               </div>
 
               <div className="space-y-2.5">
-                {collectorStatus.packs.map((pack) => {
+                {!collectorStatus ? (
+                  <div className="bg-[#090D14] border border-slate-800 rounded p-3 text-[11px] text-slate-400">
+                    Loading live collector schedules from /api/collectors/packs...
+                  </div>
+                ) : collectorStatus.packs.map((pack) => {
                   const isBusy = collectorBusyPackId === pack.id;
                   const sched = pack.schedule;
                   return (

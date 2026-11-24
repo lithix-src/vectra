@@ -26,7 +26,7 @@
 | **`vectra-db`** | [`packages/db`](./packages/db) | Postgres 17 (`pgvector` + `Apache AGE`), `ENABLE`+`FORCE` RLS, `AES-256-GCM` KMS + HKDF, Scoring & Seed | [`packages/db/README.md`](./packages/db/README.md) |
 | **`vectra-api`** | [`apps/api`](./apps/api) | Modular FastAPI routers, Sovereign Local LLM (`llm_runtime.py`), Zero-Trust MCP (`mcp_gateway.py`), `.pptx`/`.md` exports | [`apps/api/README.md`](./apps/api/README.md) |
 | **`vectra-workers`** | [`apps/workers`](./apps/workers) | Temporal.io workflows/activities, KMS worker-only decryption, RSS/Atom & SEC EDGAR collector scheduler | [`apps/workers/README.md`](./apps/workers/README.md) |
-| **`@vectra/web`** | [`apps/web`](./apps/web) | Modular Next.js 15 + React 19 3-Pane Workspace, ForceGraph, XYFlow Matrix, `[[Wikilinks]]`, Boardroom Mode | [`apps/web/README.md`](./apps/web/README.md) |
+| **`@vectra/web`** | [`apps/web`](./apps/web) | Modular Next.js 15 + React 19 2-Pane Knowledge Reader, Saveable Reports, Slide-In Agent Brief, ForceGraph, XYFlow Matrix & Boardroom Mode | [`apps/web/README.md`](./apps/web/README.md) |
 | **System Architecture** | [`/`](./) | High-level topology, ERD, 6-Gate review pipeline & container deployment | [`ARCHITECTURE_AND_ERD.md`](./ARCHITECTURE_AND_ERD.md) • [`DEPLOYMENT_AND_REVIEW_ARCHITECTURE.md`](./DEPLOYMENT_AND_REVIEW_ARCHITECTURE.md) • [`IMPLEMENTATION_PLAN.md`](./IMPLEMENTATION_PLAN.md) |
 
 ---
@@ -84,24 +84,27 @@ vectra/
 │   │   ├── mcp_tools.py            # 9 RLS-scoped internal MCP tool handlers
 │   │   ├── routes_ingest_auth.py   # KMS vault, X PKCE (live|sim), webhooks & collector schedules
 │   │   ├── routes_search.py        # Hybrid semantic /api/knowledge/search & /api/knowledge/timeline
-│   │   ├── routes_copilot_deliverables.py # Subgraph Co-Pilot, Boardroom & .pptx/.md exports
+│   │   ├── report_synthesis.py     # Prompt-responsive reporting scheme classifier & relevance ranker
+│   │   ├── routes_briefs.py        # Tenant-isolated Agent Brief history (/api/copilot/history)
+│   │   ├── routes_reports.py       # Saveable prompted reports CRUD & regeneration (/api/reports)
+│   │   ├── routes_copilot_deliverables.py # Subgraph Co-Pilot, Boardroom & report-specific .pptx/.md exports
 │   │   └── pptx_generator.py       # 5-slide widescreen python-pptx deck builder
-│   ├── web/src/                    # Modular Next.js 15 + React 19 UI (all files <= 350 LOC)
+│   ├── web/src/                    # Modular Next.js 15 + React 19 UI (all files <= 350 LOC, zero mock payloads)
 │   │   ├── app/                    # page.tsx workspace & present/[sessionId]/page.tsx
-│   │   ├── components/             # Header, AgenticWorkflowBar, LeftRail, CenterPane, RightRail, Graph, Matrix
+│   │   ├── components/             # Header, AgenticWorkflowBar, LeftRail, TopicReader, SavedReportView, BriefHistory, Graph, Matrix
 │   │   ├── components/modals/      # AuthSession, IngestSignal, CypherMath, Runtime/MCP, Collector/CmdK modals
-│   │   ├── hooks/                  # useVectraWorkspace, useVectraDeliverables, useVectraRuntimeActions
-│   │   ├── lib/                    # apiClient, knowledgeSort, contextMatcher, copilotFormatting, vectraDefaults
+│   │   ├── hooks/                  # useVectraWorkspace, useVectraReports, useVectraDeliverables, useVectraRuntimeActions
+│   │   ├── lib/                    # apiClient, knowledgeSort, contextMatcher, copilotFormatting, briefHistory, savedReports, vectraDefaults
 │   │   └── types/vectra.ts         # Shared TypeScript interfaces
 │   └── workers/                    # worker.py & tasks.py (Temporal schedules, pgvector/local embed, RSS/SEC)
 ├── packages/db/                    # SQLAlchemy 2.0 Async, PG17 (pgvector+AGE) Dockerfile, RLS, HKDF KMS
-│   ├── Dockerfile.postgres         # Combined Postgres 17 + Apache AGE + pgvector image
+│   ├── Dockerfile.postgres         # Combined Postgres 17 + Apache AGE 1.7.0 + pgvector image
 │   ├── sql/init_extensions_and_rls.sql
 │   ├── vectra_db/                  # models, pg_queries (pgvector/AGE), session, vault (HKDF), scoring, seed_*.py
 │   └── verify_vectra_stack.py      # 14-stage E2E verification suite
 ├── scripts/                        # vectra_cli.py, vectra_runtime.py & review_gates.py (6-Gate review)
-├── e2e/                            # Playwright responsive browser E2E suite (playwright.config.ts, workspace.spec.ts)
-└── tests/                          # Hermetic pytest HTTP/security, search/connector, live-infra & worker suites
+├── e2e/                            # Playwright live Chromium E2E suite (workspace.spec.ts, deep_flows.spec.ts, reports.spec.ts)
+└── tests/                          # Hermetic pytest HTTP/security, briefs, saved reports, search/connector, live-infra & worker suites
 ```
 
 ---
@@ -112,7 +115,7 @@ vectra/
    $$\text{Composite\_Score} = (0.35 \cdot \text{Base\_Signal} + \sum (\text{Authority} \times \text{Recency\_Decay} \times 9.5) + \text{Graph\_Centrality}) \times \text{Consultant\_Weight}$$
 2. **Sovereign Local LLM & Zero-Trust MCP Gateway ([`apps/api/README.md`](./apps/api/README.md))**: `VECTRA_BLOCK_COMMERCIAL_LLMS=true` blocks OpenAI/Anthropic/Gemini/etc., while `MCPZeroTrustGateway` enforces HMAC-signed `MCPMediatedEnvelope` mediation and secret/KMS redaction across 4 internal MCP servers and 9 tools.
 3. **Temporal Ingestion & Collector Scheduler ([`apps/workers/README.md`](./apps/workers/README.md))**: Idempotent 14-day cosine clustering (`> 0.84`) with configurable polling schedules for Fortune 500 AI CapEx, SEC EDGAR 8-K/10-K, and NIST/EU AI Act feeds.
-4. **3-Pane Progressive Disclosure & Boardroom Mode ([`apps/web/README.md`](./apps/web/README.md))**: Dual-mode ForceGraph & Variant Diff Matrix, interactive Collector Scheduler, Local LLM & MCP Inspector modals, and `BroadcastChannel`-synced dual-window Presenter Console.
+4. **Progressive-Disclosure 2-Pane Knowledge Reader, Saveable Prompted Reports & Boardroom Mode ([`apps/web/README.md`](./apps/web/README.md))**: Calm Library (`Topics | Reports`) + independently scrolling Topic Reader & Saved Report canvas backed 100% by live API calls (zero frontend mock payloads), slide-in Agent Brief with persistent Brief History, opt-in ForceGraph & Evidence Matrix, and `BroadcastChannel`-synced dual-window Presenter Console.
 
 ---
 
@@ -123,5 +126,5 @@ Every local commit automatically runs `uv run python scripts/vectra_cli.py revie
 2. **Gate 2**: Authored file line-count budget (`<= 420` lines = `350 + 20%`).
 3. **Gate 3**: PostgreSQL 17 `ENABLE` + `FORCE ROW LEVEL SECURITY` across all 5 core tables.
 4. **Gate 4**: Python syntax & bytecode compilation across all backend/worker/CLI modules.
-5. **Gate 5**: All 15 UI DOM Test-IDs (including Context Expression & Data Association Navigator) across `apps/web/src/**/*.tsx` + strict `tsc --noEmit`.
-6. **Gate 6**: 14-Stage E2E verification ([`packages/db/verify_vectra_stack.py`](./packages/db/verify_vectra_stack.py)).
+5. **Gate 5**: All 15 UI DOM Test-IDs across `apps/web/src/**/*.tsx` + strict `tsc --noEmit --noUnusedLocals`.
+6. **Gate 6**: 14-Stage E2E verification ([`packages/db/verify_vectra_stack.py`](./packages/db/verify_vectra_stack.py)) + automated `pytest` & native Node TypeScript unit suites.

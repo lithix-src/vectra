@@ -38,14 +38,14 @@ flowchart TD
 
     subgraph API["/apps/api — Modular FastAPI Routers, AuthN & Services"]
         AUTH["auth.py (HMAC-SHA256 Tenant Auth dev|strict + CORS Allowlist)"]
-        FAPI["main.py + routes_ingest_auth.py + routes_copilot_deliverables.py"]
-        RAG["Subgraph Co-Pilot (MCP-Mediated Structured JSON RAG)"]
-        PPTX["pptx_generator.py (.pptx) & Executive Brief (.md)"]
+        FAPI["main.py + routes_ingest_auth + routes_search + routes_briefs + routes_reports"]
+        RAG["report_synthesis.py + Subgraph Co-Pilot (MCP-Mediated Prompted Reports)"]
+        PPTX["pptx_generator.py (.pptx) & Report-Specific Executive Brief (.md)"]
     end
 
-    subgraph Web["/apps/web/src — Modular Next.js 15 + React 19 (3-Pane OS)"]
-        Panes["WorkspaceHeader + LeftRailSnapView + CenterWorkspacePane + RightRailInspector"]
-        Modals["Modals: MCP Gateway, Local LLM, Collector Scheduler, IngestSignal, CypherMath"]
+    subgraph Web["/apps/web/src — Modular Next.js 15 + React 19 (2-Pane Reader + Slide-In Brief)"]
+        Panes["WorkspaceHeader + LeftRail (Topics|Reports) + TopicReader / SavedReportView + AgentBrief"]
+        Modals["Modals: AuthSession, MCP Gateway, Local LLM, Collector Scheduler, IngestSignal, CypherMath"]
         Present["/present/[sessionId] Dual-Window BroadcastChannel Boardroom Mode"]
     end
 

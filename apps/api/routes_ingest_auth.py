@@ -27,7 +27,6 @@ from worker import (
 
 router = APIRouter()
 _PKCE_STATE_NAMESPACE = "pkce_states"
-_PKCE_STATE_STORE: Dict[str, Dict[str, str]] = {}
 _DEFAULT_X_REDIRECT_URI = "http://localhost:8000/api/auth/x/callback"
 
 
@@ -129,9 +128,6 @@ async def x_oauth2_pkce_connect(owner_user_id: str = "erik") -> Dict[str, Any]:
         "code_challenge": code_challenge, "redirect_uri": redirect_uri, "oauth_mode": oauth_mode,
     }
     get_state_store().set_item(_PKCE_STATE_NAMESPACE, state, entry, max_items=256)
-    _PKCE_STATE_STORE[state] = entry
-    if len(_PKCE_STATE_STORE) > 256:
-        _PKCE_STATE_STORE.pop(next(iter(_PKCE_STATE_STORE)), None)
 
     params = urlencode(
         {
@@ -208,12 +204,15 @@ async def x_oauth2_pkce_callback(
     code: str = "simulated_x_oauth2_auth_code",
 ) -> Dict[str, Any]:
     """Complete X OAuth 2.0 PKCE callback, exchange token (live if configured), and seal in KMS vault."""
-    persisted_entry = get_state_store().pop_item(_PKCE_STATE_NAMESPACE, state, None)
-    mem_entry = _PKCE_STATE_STORE.pop(state, None)
-    pkce_entry = persisted_entry or mem_entry or {"owner_user_id": "erik", "code_verifier": "verified"}
-    owner_user_id = pkce_entry["owner_user_id"]
-    code_verifier = pkce_entry.get("code_verifier", "verified")
-    redirect_uri = pkce_entry.get("redirect_uri") or _x_redirect_uri()
+    pkce_entry = get_state_store().pop_item(_PKCE_STATE_NAMESPACE, state, None)
+    if not isinstance(pkce_entry, dict):
+        raise HTTPException(
+            status_code=400,
+            detail="Unknown or expired OAuth PKCE state. Re-initiate /api/auth/x/connect.",
+        )
+    owner_user_id = str(pkce_entry.get("owner_user_id") or "erik")
+    code_verifier = str(pkce_entry.get("code_verifier") or "")
+    redirect_uri = str(pkce_entry.get("redirect_uri") or _x_redirect_uri())
 
     x_client_id = os.getenv("X_CLIENT_ID", "").strip()
     x_client_secret = os.getenv("X_CLIENT_SECRET", "").strip()

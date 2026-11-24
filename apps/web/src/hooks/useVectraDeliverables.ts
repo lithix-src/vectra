@@ -262,30 +262,6 @@ export function useVectraDeliverables({
     }
   };
 
-  const handleSimulateInboundNewsletter = async () => {
-    try {
-      await vectraFetch("/api/webhooks/inbound-email", {
-        method: "POST",
-        json: {
-          recipient: "intel+erik@ingest.vectra.ai",
-          sender_publication: "Stratechery Executive Dispatch",
-          author_handle: "@benthompson",
-          subject: "Agentic KYC & Real-Time Fraud Settlement Pipelines",
-          direct_url: "https://stratechery.com/2026/deterministic-state-graphs-in-banking/",
-          extracted_quote:
-            "[LIVE WEBHOOK INGEST] Tier-1 compliance teams confirmed that coupling Temporal state graphs with grammar-masked vLLM verifiers cut manual AML escalations by an additional 19% in Q4.",
-          industry_verticals: ["Financial Services", "Cross-Industry Horizontal"],
-        },
-      });
-      await fetchWorkspaceData(activeVertical, true);
-      triggerToast(
-        "Ingested paid newsletter via intel+erik@ingest.vectra.ai & clustered onto Canonical Node (cosine > 0.84)"
-      );
-    } catch (err) {
-      triggerToast(`Newsletter ingest failed: ${getErrorMessage(err)}`);
-    }
-  };
-
   return {
     cypherModalOpen,
     setCypherModalOpen,
@@ -310,6 +286,5 @@ export function useVectraDeliverables({
     handleOpenCypherModal,
     handleLaunchBoardroomMode,
     handleRefreshIntegration,
-    handleSimulateInboundNewsletter,
   };
 }

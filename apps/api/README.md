@@ -62,7 +62,7 @@
 
 - **HMAC-SHA256 Tenant Tokens ([`auth.py`](./auth.py))**: `resolve_tenant_context()` inspects `Authorization: Bearer <token>` first (verifying HMAC-SHA256 signature and expiration via `VECTRA_AUTH_SECRET` / `VECTRA_KMS_MASTER_KEY`). In `VECTRA_AUTH_MODE=strict`, missing or unsigned requests receive `HTTP 401`; in `VECTRA_AUTH_MODE=dev` (default), query params `tenant_user_id` / `tenant_org_id` act as fallback.
 - **Explicit CORS Origins**: `CORSMiddleware` reads `VECTRA_ALLOWED_ORIGINS` (default `http://localhost:3000,http://127.0.0.1:3000`) instead of wildcard `*`.
-- **Persistent State Store ([`state_store.py`](./state_store.py))**: Uses Redis when `REDIS_URL` is configured and reachable, otherwise persists compact JSON to `packages/db/.vectra_runtime_state.json` for PKCE state, Boardroom sessions, MCP audit logs, and collector schedules.
+- **Persistent State Store ([`state_store.py`](./state_store.py))**: Uses Redis when `REDIS_URL` is configured and reachable, otherwise persists compact JSON to `packages/db/.vectra_runtime_state.json` for PKCE state (verified with `HTTP 400` on unknown/expired state), Boardroom sessions, Agent Brief history, Saved Reports, MCP audit logs, and collector schedules.
 
 ---
 
