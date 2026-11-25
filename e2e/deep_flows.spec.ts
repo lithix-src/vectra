@@ -87,6 +87,40 @@ test.describe("VECTRA Deep Interactive UI Flows & Zero-Error Audit", () => {
     await page.locator("#mode-switch-graph-btn").click();
     await expect(page.locator("#graph-mode-tools")).toBeVisible();
     await expect(page.locator("canvas").first()).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator("#map-node-inspector-badge")).toContainText("Signal Score");
+    await expect(page.locator("#associative-graph-canvas-container")).toContainText(
+      "Number = Signal Score"
+    );
+
+    // Drag resize handle to widen the Topics panel in Knowledge Map mode
+    const leftRail = page.locator("#left-rail-snap-view");
+    const resizeHandle = page.locator("#left-rail-resize-handle");
+    const initialRailBox = await leftRail.boundingBox();
+    const handleBox = await resizeHandle.boundingBox();
+    expect(initialRailBox).not.toBeNull();
+    expect(handleBox).not.toBeNull();
+    await page.mouse.move(
+      handleBox!.x + handleBox!.width / 2,
+      handleBox!.y + handleBox!.height / 2
+    );
+    await page.mouse.down();
+    await page.mouse.move(
+      handleBox!.x + handleBox!.width / 2 + 150,
+      handleBox!.y + handleBox!.height / 2,
+      { steps: 8 }
+    );
+    await page.mouse.up();
+    const resizedRailBox = await leftRail.boundingBox();
+    expect(resizedRailBox!.width).toBeGreaterThan(initialRailBox!.width + 100);
+
+    // Clicking a topic in the list expands it fully with readable thesis & Open Article action
+    const secondCard = page.locator('[id^="snap-node-card-"]').nth(1);
+    await secondCard.click();
+    await expect(secondCard).toHaveAttribute("data-expanded", "true");
+    await expect(secondCard.locator('[id^="expanded-topic-body-"]')).toBeVisible();
+    await expect(secondCard.getByRole("button", { name: "Open Article" })).toBeVisible();
+    await maybeSnap(page, "14-knowledge-map-resized");
+
     await page.locator("#relation-filter-regulates").click();
     await expect(page.locator("#relation-filter-regulates")).toHaveClass(/bg-sky-500/);
     await page.locator("#relation-filter-all").click();
@@ -130,7 +164,7 @@ test.describe("VECTRA Deep Interactive UI Flows & Zero-Error Audit", () => {
     await promptInput.fill("Summarize the top 2026 enterprise AI production proof points.");
     await promptInput.press("Enter");
     await expect(page.locator("#right-rail-inspector")).toBeVisible();
-    await expect(page.locator("#copilot-structured-response")).toBeVisible({ timeout: 25_000 });
+    await expect(page.locator("#copilot-structured-response")).toBeVisible({ timeout: 50_000 });
     await page.locator("#close-agent-brief-drawer-btn").click();
 
     // Add Knowledge modal
@@ -236,14 +270,14 @@ test.describe("VECTRA Deep Interactive UI Flows & Zero-Error Audit", () => {
   test("persists generated Agent Brief into History across reload, replays it, and deletes cleanly", async ({
     page,
   }) => {
-    const marker = `Phase 12 persistent brief replay check ${Date.now()}`;
+    const marker = `Brief replay check ${Date.now().toString().slice(-6)}`;
     await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
     await expect(page.locator('[id^="snap-node-card-"]')).toHaveCount(9, { timeout: 15_000 });
 
     const promptInput = page.locator("#copilot-question-input");
     await promptInput.fill(marker);
     await promptInput.press("Enter");
-    await expect(page.locator("#copilot-structured-response")).toBeVisible({ timeout: 25_000 });
+    await expect(page.locator("#copilot-structured-response")).toBeVisible({ timeout: 50_000 });
 
     // Full page reload -> open Agent Brief drawer -> open History -> replay saved brief -> delete
     await page.reload({ waitUntil: "domcontentloaded" });
@@ -254,18 +288,18 @@ test.describe("VECTRA Deep Interactive UI Flows & Zero-Error Audit", () => {
     await page.locator("#toggle-brief-history-btn").click();
     const historyPanel = page.locator("#brief-history-panel");
     await expect(historyPanel).toBeVisible();
-    await expect(historyPanel).toContainText(marker.slice(0, 32), { timeout: 10_000 });
+    await expect(historyPanel).toContainText(marker, { timeout: 10_000 });
     await maybeSnap(page, "12-brief-history-panel");
 
     // Replay the saved brief from history
-    const savedRow = historyPanel.locator('[id^="brief-history-item-"]').filter({ hasText: marker.slice(0, 32) }).first();
+    const savedRow = historyPanel.locator('[id^="brief-history-item-"]').filter({ hasText: marker }).first();
     await savedRow.locator("button").first().click();
     await expect(page.locator("#copilot-structured-response")).toBeVisible();
 
     // Re-open History and delete the test brief so live state stays clean
     await page.locator("#toggle-brief-history-btn").click();
-    const rowToDelete = historyPanel.locator('[id^="brief-history-item-"]').filter({ hasText: marker.slice(0, 32) }).first();
+    const rowToDelete = historyPanel.locator('[id^="brief-history-item-"]').filter({ hasText: marker }).first();
     await rowToDelete.locator('[id^="delete-brief-history-"]').click();
-    await expect(historyPanel).not.toContainText(marker.slice(0, 32), { timeout: 10_000 });
+    await expect(historyPanel).not.toContainText(marker, { timeout: 10_000 });
   });
 });

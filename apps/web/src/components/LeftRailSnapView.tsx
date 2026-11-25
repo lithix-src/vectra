@@ -1,16 +1,12 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Clock, Filter, Search, X } from "lucide-react";
+import { Filter, Search, X } from "lucide-react";
 import LeftRailDrawers from "@/components/LeftRailDrawers";
 import SavedReportsLibraryList from "@/components/SavedReportsLibraryList";
+import TopicLibraryCard from "@/components/TopicLibraryCard";
 import { NodeContextMatchResult } from "@/lib/contextMatcher";
-import {
-  formatRelativeFreshness,
-  getLatestSourceTimestamp,
-  KnowledgeSortMode,
-  sortKnowledgeNodes,
-} from "@/lib/knowledgeSort";
+import { KnowledgeSortMode, sortKnowledgeNodes } from "@/lib/knowledgeSort";
 import { VERTICAL_LIST } from "@/lib/vectraDefaults";
 import {
   CanonicalNodeItem,
@@ -28,6 +24,8 @@ interface LeftRailSnapViewProps {
   savedReports: SavedReportItem[];
   activeReportId: string | null;
   libraryMode: "topics" | "reports";
+  widthPx: number;
+  showOpenArticleAction: boolean;
   activeVertical: string;
   variantLens: VariantLens;
   contextQuery: string;
@@ -37,6 +35,7 @@ interface LeftRailSnapViewProps {
   onSetLibraryMode: (mode: "topics" | "reports") => void;
   onChangeContextQuery: (q: string) => void;
   onSelectNode: (id: string) => void;
+  onOpenArticle: () => void;
   onSelectReport: (report: SavedReportItem) => void;
   onDeleteReport: (reportId: string) => void;
   onVerticalChange: (vert: string) => void;
@@ -62,6 +61,8 @@ export default function LeftRailSnapView({
   savedReports,
   activeReportId,
   libraryMode,
+  widthPx,
+  showOpenArticleAction,
   activeVertical,
   variantLens,
   contextQuery,
@@ -71,6 +72,7 @@ export default function LeftRailSnapView({
   onSetLibraryMode,
   onChangeContextQuery,
   onSelectNode,
+  onOpenArticle,
   onSelectReport,
   onDeleteReport,
   onVerticalChange,
@@ -88,7 +90,8 @@ export default function LeftRailSnapView({
   return (
     <aside
       id="left-rail-snap-view"
-      className="col-span-1 lg:col-span-3 border-b lg:border-b-0 lg:border-r border-slate-800/90 bg-[#0D131F] flex flex-col min-h-0 lg:overflow-hidden p-3 gap-3"
+      style={{ "--left-rail-w": `${widthPx}px` } as React.CSSProperties}
+      className="w-full lg:w-[var(--left-rail-w)] lg:shrink-0 border-b lg:border-b-0 lg:border-r border-slate-800/90 bg-[#0D131F] flex flex-col min-h-0 lg:overflow-hidden p-3 gap-3"
     >
       {/* 1. Calm Library Switcher (Topics | Saved Reports) + Search */}
       <div className="shrink-0 space-y-2">
@@ -297,58 +300,19 @@ export default function LeftRailSnapView({
             No topics match “{contextQuery}” in {activeVertical}.
           </div>
         ) : (
-          sortedNodes.map((node) => {
-            const isSel = selectedNode?.id === node.id;
-            const match = nodeMatchMap[node.id];
-            const showQueryMatch = contextQuery.trim().length > 0 && match?.primarySnippet;
-            const freshness = formatRelativeFreshness(getLatestSourceTimestamp(node));
-            return (
-              <button
-                key={node.id}
-                id={`snap-node-card-${node.slug}`}
-                type="button"
-                onClick={() => onSelectNode(node.id)}
-                className={`w-full text-left p-3 rounded-lg border transition space-y-1.5 ${
-                  isSel
-                    ? "bg-sky-950/35 border-sky-400/70"
-                    : "bg-[#090D14]/80 border-slate-800/80 hover:border-slate-700 hover:bg-[#101722]"
-                }`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <span className="text-[13px] font-semibold text-slate-100 leading-snug">
-                    {node.title}
-                  </span>
-                  <span
-                    className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-800/90 text-sky-300 shrink-0"
-                    title="Composite Signal Score"
-                  >
-                    {Math.round(node.composite_score)}
-                  </span>
-                </div>
-
-                <p className="text-[11.5px] text-slate-400 line-clamp-2 leading-relaxed">
-                  {showQueryMatch ? (
-                    <>
-                      <strong className="text-emerald-400 mr-1">{match.primarySnippet!.facet}:</strong>
-                      {match.primarySnippet!.excerpt}
-                    </>
-                  ) : (
-                    getLensSummary(node)
-                  )}
-                </p>
-
-                <div className="flex items-center justify-between gap-2 pt-0.5 text-[10.5px] text-slate-500">
-                  <span className="truncate">{node.industry_verticals[0] || "Enterprise AI"}</span>
-                  {freshness && (
-                    <span className="inline-flex items-center gap-1 font-mono shrink-0">
-                      <Clock className="w-2.5 h-2.5" />
-                      <span>{freshness}</span>
-                    </span>
-                  )}
-                </div>
-              </button>
-            );
-          })
+          sortedNodes.map((node) => (
+            <TopicLibraryCard
+              key={node.id}
+              node={node}
+              isSelected={selectedNode?.id === node.id}
+              match={nodeMatchMap[node.id]}
+              contextQuery={contextQuery}
+              showOpenArticleAction={showOpenArticleAction}
+              summaryText={getLensSummary(node)}
+              onSelect={() => onSelectNode(node.id)}
+              onOpenArticle={onOpenArticle}
+            />
+          ))
         )}
       </div>
     </aside>

@@ -119,7 +119,7 @@ export function paintGraphNode(
   }
 ): void {
   const score = Number(node.composite_score || 80);
-  const radius = Math.max(11, Math.min(18, 8.5 + Math.sqrt(score) * 0.4));
+  const radius = Math.max(15, Math.min(22, 11.5 + Math.sqrt(score) * 0.44));
   const isSelected = node.id === opts.selectedNodeId;
   const isHovered = node.id === opts.hoveredNodeId;
   const isNeighbor = opts.neighborIds.has(node.id);
@@ -155,12 +155,17 @@ export function paintGraphNode(
   ctx.strokeStyle = fillColor;
   ctx.stroke();
 
-  const scoreFontSize = Math.max(8, Math.min(10.5, radius * 0.62));
-  ctx.font = `700 ${scoreFontSize}px JetBrains Mono, monospace`;
-  ctx.fillStyle = "#F8FAFC";
+  const captionFontSize = Math.max(4.5, Math.min(6, radius * 0.27));
+  ctx.font = `600 ${captionFontSize}px Inter, system-ui, sans-serif`;
+  ctx.fillStyle = "rgba(148, 163, 184, 0.95)";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(String(Math.round(score)), node.x, node.y);
+  ctx.fillText("SCORE", node.x, node.y - radius * 0.28);
+
+  const scoreFontSize = Math.max(8, Math.min(11, radius * 0.52));
+  ctx.font = `700 ${scoreFontSize}px JetBrains Mono, monospace`;
+  ctx.fillStyle = "#F8FAFC";
+  ctx.fillText(String(Math.round(score)), node.x, node.y + radius * 0.2);
 
   const maxChars = isSelected || isHovered ? 34 : 23;
   const shortTitle =

@@ -12,12 +12,14 @@ import AuthSessionModal from "@/components/modals/AuthSessionModal";
 import CollectorAndCmdkModals from "@/components/modals/CollectorAndCmdkModals";
 import IngestAndCypherModals from "@/components/modals/IngestAndCypherModals";
 import RuntimeAndGatewayModals from "@/components/modals/RuntimeAndGatewayModals";
+import { useResizableWidth } from "@/hooks/useResizableWidth";
 import { useVectraWorkspace } from "@/hooks/useVectraWorkspace";
 import { VECTRA_AUTH_TOKEN_KEY } from "@/lib/apiClient";
 import { CanonicalNodeItem } from "@/types/vectra";
 
 export default function VectraAdvisoryWorkspace() {
   const ws = useVectraWorkspace();
+  const leftRail = useResizableWidth({ initialWidth: 320, minWidth: 260, maxWidth: 640 });
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [hasSignedToken, setHasSignedToken] = useState(false);
   const [libraryMode, setLibraryMode] = useState<"topics" | "reports">("topics");
@@ -98,8 +100,8 @@ export default function VectraAdvisoryWorkspace() {
         </div>
       )}
 
-      {/* Clean 2-Pane Knowledge Reader (3 + 9) expanding smoothly to 3-Pane (3 + 5 + 4) when Agent Brief opens */}
-      <div className="flex-1 lg:flex-none grid grid-cols-1 lg:grid-cols-12 lg:h-[calc(100vh-9.5rem)] lg:min-h-[540px] lg:overflow-hidden">
+      {/* Resizable 2-Pane Knowledge Reader expanding smoothly to 3-Pane when Agent Brief opens */}
+      <div className="flex-1 lg:flex-none flex flex-col lg:flex-row lg:h-[calc(100vh-9.5rem)] lg:min-h-[540px] lg:overflow-hidden">
         <LeftRailSnapView
           nodes={ws.visibleNodes}
           totalNodeCount={ws.nodes.length}
@@ -108,6 +110,8 @@ export default function VectraAdvisoryWorkspace() {
           savedReports={ws.savedReports}
           activeReportId={ws.activeReportId}
           libraryMode={libraryMode}
+          widthPx={leftRail.width}
+          showOpenArticleAction={ws.centerMode !== "reader"}
           activeVertical={ws.activeVertical}
           variantLens={ws.variantLens}
           contextQuery={ws.contextQuery}
@@ -119,6 +123,10 @@ export default function VectraAdvisoryWorkspace() {
           onSelectNode={(id) => {
             ws.setActiveReportId(null);
             ws.setSelectedNodeId(id);
+          }}
+          onOpenArticle={() => {
+            ws.setActiveReportId(null);
+            ws.setCenterMode("reader");
           }}
           onSelectReport={(report) => {
             ws.setActiveReportId(report.report_id);
@@ -135,6 +143,30 @@ export default function VectraAdvisoryWorkspace() {
           onTriggerToast={ws.triggerToast}
           getLensSummary={getLensSummary}
         />
+
+        <div
+          id="left-rail-resize-handle"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize topics panel width"
+          aria-valuenow={leftRail.width}
+          aria-valuemin={260}
+          aria-valuemax={640}
+          tabIndex={0}
+          title="Drag to resize Topics panel (double-click to reset)"
+          onMouseDown={leftRail.handleMouseDown}
+          onKeyDown={leftRail.handleKeyDown}
+          onDoubleClick={leftRail.resetWidth}
+          className={`hidden lg:flex w-1.5 shrink-0 cursor-col-resize items-center justify-center transition-colors group ${
+            leftRail.isResizing ? "bg-sky-500/35" : "bg-transparent hover:bg-sky-500/20"
+          }`}
+        >
+          <span
+            className={`w-0.5 h-12 rounded-full transition-colors ${
+              leftRail.isResizing ? "bg-sky-400" : "bg-slate-700 group-hover:bg-sky-400"
+            }`}
+          />
+        </div>
 
         <CenterWorkspacePane
           nodes={ws.visibleNodes}

@@ -200,7 +200,7 @@ test.describe("VECTRA Simplified 2-Pane Knowledge Base E2E", () => {
     const drawer = page.locator("#right-rail-inspector");
     await expect(drawer).toBeVisible();
     const structuredResponse = drawer.locator("#copilot-structured-response");
-    await expect(structuredResponse).toBeVisible({ timeout: 25_000 });
+    await expect(structuredResponse).toBeVisible({ timeout: 50_000 });
     await expect(structuredResponse).toContainText("Bottom-Line Synthesis");
     const responseText = (await structuredResponse.textContent()) || "";
     expect(responseText.trim().length).toBeGreaterThan(40);

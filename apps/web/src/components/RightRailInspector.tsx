@@ -67,7 +67,7 @@ export default function RightRailInspector({
     <aside
       id="right-rail-inspector"
       aria-label="Agent Brief Drawer"
-      className="col-span-1 lg:col-span-4 border-t lg:border-t-0 lg:border-l border-slate-800/90 bg-[#0D131F] flex flex-col min-h-0 lg:overflow-hidden"
+      className="w-full lg:w-[380px] xl:w-[420px] lg:shrink-0 border-t lg:border-t-0 lg:border-l border-slate-800/90 bg-[#0D131F] flex flex-col min-h-0 lg:overflow-hidden"
     >
       <div className="min-h-11 py-1.5 shrink-0 border-b border-slate-800/80 bg-[#0C121D] px-3.5 flex items-center justify-between gap-2">
         <span className="text-xs font-semibold text-slate-100 flex items-center gap-1.5">
