@@ -154,8 +154,12 @@ description = "Build and start full containerized VECTRA stack"
 run = "uv run python scripts/vectra_cli.py deploy-up"
 
 [tasks."deploy:down"]
-description = "Tear down full containerized VECTRA stack"
+description = "Tear down full containerized VECTRA stack and prune stale images"
 run = "uv run python scripts/vectra_cli.py deploy-down"
+
+[tasks."prune:images"]
+description = "Prune dangling images and keep at most 2 versions per container image repo"
+run = "uv run python scripts/vectra_cli.py prune-images"
 
 [tasks.clean]
 description = "Remove transient caches and build artifacts"

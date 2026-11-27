@@ -63,7 +63,8 @@ All team operations are expressed as a declarative DAG in [`mise.toml`](./mise.t
 | **Clean Workspace** | `mise run clean` / `mise run reset` | `uv run python scripts/vectra_cli.py clean` | `pnpm clean` | Purges `__pycache__`, `.turbo`, `.pytest_cache`, `.ruff_cache`, `.egg-info` (`reset` / `--reset-db` resets SQLite). |
 | **Start Data Infra** | `mise run infra:up` | `uv run python scripts/vectra_cli.py infra-up` | `pnpm infra:up` | Starts Postgres 17 (`pgvector` + `AGE`), Redis 7, Temporal, Ollama & LiteLLM via [`docker-compose.yml`](./docker-compose.yml). |
 | **Full Container Deploy** | `mise run deploy:up` | `uv run python scripts/vectra_cli.py deploy-up` | `pnpm deploy:up` | Builds and launches the containerized stack ([`docker-compose.yml`](./docker-compose.yml) + [`docker-compose.prod.yml`](./docker-compose.prod.yml)). |
-| **Tear Down Deploy** | `mise run deploy:down` | `uv run python scripts/vectra_cli.py deploy-down` | `pnpm deploy:down` | Stops and removes the containerized stack. |
+| **Tear Down Deploy** | `mise run deploy:down` | `uv run python scripts/vectra_cli.py deploy-down` | `pnpm deploy:down` | Stops and removes the containerized stack and automatically prunes stale container images (`<= 2` versions/repo). |
+| **Prune Container Images** | `mise run prune:images` | `uv run python scripts/vectra_cli.py prune-images` | — | Removes dangling layers and keeps at most **2 versions per container image repository** (skipping active containers and external apps by default). |
 
 ---
 

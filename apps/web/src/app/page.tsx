@@ -19,7 +19,12 @@ import { CanonicalNodeItem } from "@/types/vectra";
 
 export default function VectraAdvisoryWorkspace() {
   const ws = useVectraWorkspace();
-  const leftRail = useResizableWidth({ initialWidth: 320, minWidth: 260, maxWidth: 640 });
+  const leftRail = useResizableWidth({
+    initialWidth: 320,
+    minWidth: 260,
+    maxWidth: 640,
+    storageKey: "vectra_left_rail_width",
+  });
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [hasSignedToken, setHasSignedToken] = useState(false);
   const [libraryMode, setLibraryMode] = useState<"topics" | "reports">("topics");

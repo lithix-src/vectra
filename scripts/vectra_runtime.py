@@ -101,6 +101,103 @@ def _compose_cmd() -> list[str]:
     return ["docker", "compose"]
 
 
+def _container_cli() -> str | None:
+    """Return available container CLI (`docker` or `nerdctl`), or None if absent."""
+    for name in ("docker", "nerdctl"):
+        if shutil.which(name):
+            return name
+    return None
+
+
+MAX_RETAINED_IMAGE_VERSIONS = 2
+
+
+def select_stale_image_ids(
+    images: list[tuple[str, str, str, str]],
+    in_use_ids: set[str],
+    *,
+    max_versions: int = MAX_RETAINED_IMAGE_VERSIONS,
+    all_repos: bool = False,
+) -> list[str]:
+    """Return unused image IDs exceeding `max_versions` per repo (plus dangling `<none>` images).
+
+    Each `images` entry is `(repository, tag, image_id, created_at)` ordered newest-first.
+    Only VECTRA-owned repositories (`vectra` in repo name) are pruned unless `all_repos=True`.
+    """
+    keep_limit = max(1, int(max_versions))
+    stale: list[str] = []
+    seen_per_repo: dict[str, list[str]] = {}
+
+    for repo, tag, image_id, _created in images:
+        if not image_id or image_id in in_use_ids:
+            continue
+        if repo == "<none>" or tag == "<none>":
+            if image_id not in stale:
+                stale.append(image_id)
+            continue
+        if not all_repos and "vectra" not in repo.lower():
+            continue
+        versions = seen_per_repo.setdefault(repo, [])
+        if image_id in versions:
+            continue
+        versions.append(image_id)
+        if len(versions) > keep_limit and image_id not in stale:
+            stale.append(image_id)
+    return stale
+
+
+def cmd_prune_images(
+    max_versions: int = MAX_RETAINED_IMAGE_VERSIONS,
+    all_repos: bool = False,
+) -> int:
+    """Prune dangling images and old unused container image versions beyond `max_versions` per repo."""
+    cli = _container_cli()
+    if not cli:
+        print("[vectra-cli] No container CLI (docker/nerdctl) found; skipping image prune.")
+        return 0
+
+    ps_out = subprocess.run(
+        [cli, "ps", "-a", "--no-trunc", "--format", "{{.Image}}"],
+        cwd=str(ROOT_DIR),
+        capture_output=True,
+        text=True,
+    )
+    in_use_refs = {line.strip() for line in (ps_out.stdout or "").splitlines() if line.strip()}
+    img_out = subprocess.run(
+        [cli, "images", "--no-trunc", "--format", "{{.Repository}}\t{{.Tag}}\t{{.ID}}\t{{.CreatedAt}}"],
+        cwd=str(ROOT_DIR),
+        capture_output=True,
+        text=True,
+    )
+    if img_out.returncode != 0:
+        print("[vectra-cli] Container daemon unreachable; skipping image prune.")
+        return 0
+
+    parsed: list[tuple[str, str, str, str]] = []
+    in_use_ids: set[str] = set()
+    for line in (img_out.stdout or "").splitlines():
+        parts = line.split("\t")
+        if len(parts) < 4:
+            continue
+        repo, tag, img_id, created = parts[0].strip(), parts[1].strip(), parts[2].strip(), parts[3].strip()
+        short_id = img_id.removeprefix("sha256:")[:12]
+        if img_id in in_use_refs or short_id in in_use_refs or f"{repo}:{tag}" in in_use_refs:
+            in_use_ids.add(img_id)
+        parsed.append((repo, tag, img_id, created))
+
+    stale_ids = select_stale_image_ids(
+        parsed, in_use_ids, max_versions=max_versions, all_repos=all_repos
+    )
+    removed = 0
+    for img_id in stale_ids:
+        res = subprocess.run([cli, "rmi", img_id], cwd=str(ROOT_DIR), capture_output=True, text=True)
+        if res.returncode == 0:
+            removed += 1
+    subprocess.run([cli, "image", "prune", "-f"], cwd=str(ROOT_DIR), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    print(f"[PASS] Pruned {removed} old/dangling container image(s) (retention cap: <= {max_versions} versions/repo).")
+    return 0
+
+
 def _run(cmd: list[str], cwd: Path = ROOT_DIR) -> int:
     """Execute a subprocess command with Corepack strict mode disabled and print command trace."""
     print(f"[vectra-cli] $ {' '.join(cmd)} (cwd={cwd})")
@@ -208,31 +305,42 @@ def cmd_infra_up() -> int:
 
 
 def cmd_infra_down() -> int:
-    """Stop local data, Redis, Temporal, and sovereign LLM containers."""
-    return _run([*_compose_cmd(), "-f", "docker-compose.yml", "down"], cwd=ROOT_DIR)
+    """Stop local data, Redis, Temporal, and sovereign LLM containers and prune stale images."""
+    rc = _run([*_compose_cmd(), "-f", "docker-compose.yml", "down"], cwd=ROOT_DIR)
+    if rc == 0:
+        cmd_prune_images()
+    return rc
 
 
 def cmd_deploy_up() -> int:
-    """Build and launch the full containerized VECTRA production stack."""
-    return _run(
+    """Build and launch the full containerized VECTRA production stack and prune older image versions."""
+    rc = _run(
         [*_compose_cmd(), "-f", "docker-compose.yml", "-f", "docker-compose.prod.yml", "up", "-d", "--build"],
         cwd=ROOT_DIR,
     )
+    if rc == 0:
+        cmd_prune_images()
+    return rc
 
 
 def cmd_deploy_down() -> int:
-    """Tear down the full containerized VECTRA production stack."""
-    return _run(
+    """Tear down the full containerized VECTRA production stack and prune stale images."""
+    rc = _run(
         [*_compose_cmd(), "-f", "docker-compose.yml", "-f", "docker-compose.prod.yml", "down"],
         cwd=ROOT_DIR,
     )
+    if rc == 0:
+        cmd_prune_images()
+    return rc
 
 
 __all__ = [
+    "MAX_RETAINED_IMAGE_VERSIONS",
     "ROOT_DIR",
     "SCRIPT_DIR",
     "VENV_DIR",
     "_compose_cmd",
+    "_container_cli",
     "_find_free_port",
     "_pnpm_cmd",
     "_run",
@@ -244,5 +352,7 @@ __all__ = [
     "cmd_dev",
     "cmd_infra_down",
     "cmd_infra_up",
+    "cmd_prune_images",
     "cmd_worker",
+    "select_stale_image_ids",
 ]

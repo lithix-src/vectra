@@ -6,12 +6,14 @@ interface UseResizableWidthOptions {
   initialWidth: number;
   minWidth: number;
   maxWidth: number;
+  storageKey?: string;
 }
 
 export function useResizableWidth({
   initialWidth,
   minWidth,
   maxWidth,
+  storageKey,
 }: UseResizableWidthOptions) {
   const [width, setWidth] = useState<number>(initialWidth);
   const [isResizing, setIsResizing] = useState<boolean>(false);
@@ -20,6 +22,27 @@ export function useResizableWidth({
     (next: number) => Math.max(minWidth, Math.min(maxWidth, Math.round(next))),
     [minWidth, maxWidth]
   );
+
+  useEffect(() => {
+    if (!storageKey || typeof window === "undefined") return;
+    try {
+      const saved = Number(window.localStorage.getItem(storageKey));
+      if (Number.isFinite(saved) && saved >= minWidth && saved <= maxWidth) {
+        setWidth(Math.round(saved));
+      }
+    } catch {
+      /* Ignore restricted storage */
+    }
+  }, [storageKey, minWidth, maxWidth]);
+
+  useEffect(() => {
+    if (!storageKey || typeof window === "undefined") return;
+    try {
+      window.localStorage.setItem(storageKey, String(width));
+    } catch {
+      /* Ignore restricted storage */
+    }
+  }, [storageKey, width]);
 
   const handleMouseDown = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {

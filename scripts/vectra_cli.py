@@ -12,6 +12,7 @@ Commands:
   uv run python scripts/vectra_cli.py infra-down   # Stop data/LLM containers
   uv run python scripts/vectra_cli.py deploy-up    # Build & launch full containerized product stack
   uv run python scripts/vectra_cli.py deploy-down  # Tear down full containerized product stack
+  uv run python scripts/vectra_cli.py prune-images # Prune dangling & >2 old container image versions/repo
   uv run python scripts/vectra_cli.py api          # Run FastAPI server locally on port 8000
   uv run python scripts/vectra_cli.py worker       # Run Temporal.io worker locally
 """
@@ -42,6 +43,7 @@ from vectra_runtime import (  # noqa: E402
     cmd_dev,
     cmd_infra_down,
     cmd_infra_up,
+    cmd_prune_images,
     cmd_worker,
 )
 
@@ -116,6 +118,8 @@ def cmd_clean() -> int:
             print("[vectra-cli] Reset local SQLite fallback database (vectra_intel.db).")
 
     print(f"[PASS] Cleaned {removed_count} transient cache/artifact directories.")
+    if "--prune-images" in sys.argv:
+        return cmd_prune_images()
     return 0
 
 
@@ -231,12 +235,13 @@ def main() -> int:
         "infra-down": cmd_infra_down,
         "deploy-up": cmd_deploy_up,
         "deploy-down": cmd_deploy_down,
+        "prune-images": lambda: cmd_prune_images(all_repos="--all-repos" in sys.argv),
         "disable-gh-actions": cmd_disable_gh_actions,
     }
     if action not in dispatch:
         print(
             "Usage: uv run python scripts/vectra_cli.py "
-            "[setup|clean|review|verify|test|instantiate|dev|api|worker|infra-up|infra-down|deploy-up|deploy-down|disable-gh-actions]"
+            "[setup|clean|review|verify|test|instantiate|dev|api|worker|infra-up|infra-down|deploy-up|deploy-down|prune-images|disable-gh-actions]"
         )
         return 0
     return dispatch[action]()
@@ -246,7 +251,7 @@ __all__ = [
     "ROOT_DIR", "VENV_DIR", "_compose_cmd", "_find_free_port", "_pnpm_cmd", "_run",
     "_venv_python", "_venv_ready", "cmd_api", "cmd_clean", "cmd_deploy_down",
     "cmd_deploy_up", "cmd_dev", "cmd_disable_gh_actions", "cmd_infra_down",
-    "cmd_infra_up", "cmd_instantiate", "cmd_review", "cmd_setup", "cmd_test",
+    "cmd_infra_up", "cmd_instantiate", "cmd_prune_images", "cmd_review", "cmd_setup", "cmd_test",
     "cmd_verify", "cmd_worker", "main",
 ]
 

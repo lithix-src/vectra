@@ -71,5 +71,7 @@ uv run python scripts/vectra_cli.py clean --reset-db
 - **Ollama Live Synthesis & `1536-d` Projection**:
   - Pull default models (`ollama pull qwen2.5:14b-instruct` and `ollama pull nomic-embed-text`) or select any discovered local Ollama model directly in `#local-llm-config-modal`.
   - Verify `execution_mode: "local_embedding_model"` (`POST /api/llm/embed`) and `execution_mode: "local_llm"` (`POST /api/copilot/query`).
+- **Session Continuity**: See [`progress.md`](./progress.md) for current commits, live ports (`:8000` API, `:3100` Web, `:11434` Ollama), and open next actions across editor restarts.
+- **Container Image Retention (`<= 2` Versions)**: Always prune old unused container images and never keep more than **2 versions per image repository** (`uv run python scripts/vectra_cli.py prune-images` / `mise run prune:images`, also run automatically on `deploy-up`, `deploy-down`, and `infra-down`).
 - **Rancher Desktop Containers (`infra-up`)**:
   - In WSL, ensure your user belongs to the `docker` socket group (`sudo usermod -aG docker $USER`), then run `uv run python scripts/vectra_cli.py infra-up` to start PostgreSQL 17 (`pgvector` + Apache AGE), Redis 7, Temporal, Ollama, and LiteLLM Local Proxy.
