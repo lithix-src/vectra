@@ -86,7 +86,7 @@ class VectraStateStore:
         if fcntl is None:
             yield
             return
-        lock_path = self._state_file.with_name(f".{self._state_file.name}.lock")
+        lock_path = self._state_file.with_name(f"{self._state_file.name}.lock")
         with open(lock_path, "a+", encoding="utf-8") as lock_fh:
             fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
             try:
@@ -114,7 +114,7 @@ class VectraStateStore:
     def _flush_disk_unlocked(self) -> None:
         self._state_file.parent.mkdir(parents=True, exist_ok=True)
         tmp_path = self._state_file.with_name(
-            f".{self._state_file.name}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp"
+            f"{self._state_file.name}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp"
         )
         payload = json.dumps(self._cache, separators=(",", ":"), default=str)
         try:
