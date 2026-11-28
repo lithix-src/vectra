@@ -10,7 +10,13 @@ CREATE EXTENSION IF NOT EXISTS "age";
 LOAD 'age';
 SET search_path = ag_catalog, "$user", public;
 
-SELECT create_graph('vectra_knowledge_graph');
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM ag_catalog.ag_graph WHERE name = 'vectra_knowledge_graph') THEN
+        PERFORM create_graph('vectra_knowledge_graph');
+    END IF;
+END
+$$;
 
 SET search_path = public, ag_catalog;
 
@@ -86,7 +92,7 @@ CREATE TABLE IF NOT EXISTS associative_edges (
     relation_type VARCHAR(64) NOT NULL CHECK (relation_type IN ('ENABLES', 'CONFLICTS_WITH', 'REGULATES', 'CASE_STUDY_OF', 'REPLACES')),
     weight DOUBLE PRECISION NOT NULL DEFAULT 1.0,
     is_user_created BOOLEAN NOT NULL DEFAULT FALSE,
-    consultant_note TEXT DEFAULT '',
+    consultant_note TEXT NOT NULL DEFAULT '',
     visibility VARCHAR(32) NOT NULL DEFAULT 'global' CHECK (visibility IN ('global', 'org_private', 'user_private')),
     owner_org_id VARCHAR(128) NOT NULL DEFAULT 'global',
     owner_user_id VARCHAR(128) NOT NULL DEFAULT 'system',
@@ -123,12 +129,30 @@ ALTER TABLE node_sources FORCE ROW LEVEL SECURITY;
 ALTER TABLE associative_edges FORCE ROW LEVEL SECURITY;
 ALTER TABLE consultant_notes FORCE ROW LEVEL SECURITY;
 
+-- Non-superuser runtime role so PostgreSQL FORCE ROW LEVEL SECURITY actually fires in Compose/prod
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'vectra_app') THEN
+        CREATE ROLE vectra_app NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'vectra') THEN
+        GRANT vectra_app TO vectra;
+    END IF;
+END
+$$;
+
+GRANT USAGE ON SCHEMA public TO vectra_app;
+GRANT USAGE ON SCHEMA ag_catalog TO vectra_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON user_integrations, canonical_nodes, node_sources, associative_edges, consultant_notes TO vectra_app;
+
 -- user_integrations: strict owner_user_id isolation
+DROP POLICY IF EXISTS rls_user_integrations_isolation ON user_integrations;
 CREATE POLICY rls_user_integrations_isolation ON user_integrations
     USING (owner_user_id = current_setting('app.current_user_id', true))
     WITH CHECK (owner_user_id = current_setting('app.current_user_id', true));
 
 -- canonical_nodes: global OR matching org_private OR matching user_private
+DROP POLICY IF EXISTS rls_canonical_nodes_isolation ON canonical_nodes;
 CREATE POLICY rls_canonical_nodes_isolation ON canonical_nodes
     USING (
         visibility = 'global'
@@ -142,6 +166,7 @@ CREATE POLICY rls_canonical_nodes_isolation ON canonical_nodes
     );
 
 -- node_sources: allows merging user_private subscriber sources onto global nodes without cross-tenant leakage
+DROP POLICY IF EXISTS rls_node_sources_isolation ON node_sources;
 CREATE POLICY rls_node_sources_isolation ON node_sources
     USING (
         visibility = 'global'
@@ -155,6 +180,7 @@ CREATE POLICY rls_node_sources_isolation ON node_sources
     );
 
 -- associative_edges: global edges + user/org private edges
+DROP POLICY IF EXISTS rls_associative_edges_isolation ON associative_edges;
 CREATE POLICY rls_associative_edges_isolation ON associative_edges
     USING (
         visibility = 'global'
@@ -168,6 +194,7 @@ CREATE POLICY rls_associative_edges_isolation ON associative_edges
     );
 
 -- consultant_notes: private per consultant or shared org_private
+DROP POLICY IF EXISTS rls_consultant_notes_isolation ON consultant_notes;
 CREATE POLICY rls_consultant_notes_isolation ON consultant_notes
     USING (
         (visibility = 'user_private' AND owner_user_id = current_setting('app.current_user_id', true))

@@ -70,10 +70,12 @@ async def _compute_signal_embedding(text: str) -> Tuple[List[float], str]:
 
 
 @activity.defn
-async def refresh_x_oauth2_tokens_activity(owner_user_id: str = "erik") -> Dict[str, Any]:
-    """Decrypt X OAuth 2.0 refresh token in worker memory ONLY, rotate token, and re-seal AES-256-GCM envelope."""
-    vault = KMSEnvelopeVault()
-    async with tenant_session(TenantContext(user_id=owner_user_id, org_id="vectra-advisory")) as session:
+async def refresh_x_oauth2_tokens_activity(
+    owner_user_id: str = "erik",
+    owner_org_id: str = "vectra-advisory",
+) -> Dict[str, Any]:
+    """Decrypt X OAuth 2.0 refresh token in worker memory ONLY, rotate token, and re-seal via per-tenant HKDF."""
+    async with tenant_session(TenantContext(user_id=owner_user_id, org_id=owner_org_id)) as session:
         stmt = select(UserIntegration).where(
             UserIntegration.owner_user_id == owner_user_id,
             UserIntegration.provider == "x_oauth2",
@@ -82,10 +84,15 @@ async def refresh_x_oauth2_tokens_activity(owner_user_id: str = "erik") -> Dict[
         if not integ:
             return {"status": "not_found"}
 
-        decrypted = vault.decrypt_in_worker_memory(
-            EncryptedEnvelope(integ.encrypted_dek, integ.encryption_iv, integ.ciphertext, integ.auth_tag),
-            aad_context=f"{owner_user_id}:x_oauth2",
-        )
+        tenant_key_id = f"{integ.owner_user_id}@{integ.owner_org_id}"
+        vault = KMSEnvelopeVault(tenant_id=tenant_key_id)
+        envelope = EncryptedEnvelope(integ.encrypted_dek, integ.encryption_iv, integ.ciphertext, integ.auth_tag)
+        try:
+            decrypted = vault.decrypt_in_worker_memory(envelope, aad_context=f"{owner_user_id}:x_oauth2")
+        except Exception:
+            # Backward-compatible migration path for rows sealed before unified per-tenant HKDF
+            decrypted = KMSEnvelopeVault().decrypt_in_worker_memory(envelope, aad_context=f"{owner_user_id}:x_oauth2")
+
         now = datetime.now(timezone.utc)
         decrypted["access_token"] = f"x_pkce_at_rotated_{int(now.timestamp())}"
         decrypted["last_refreshed_iso"] = now.isoformat()

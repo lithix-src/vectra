@@ -12,21 +12,12 @@
 ---
 
 ## 1. Current State
-- **Active Branch**: `wip/session-handoff` (branched from `main` at `613760f`; never committed directly to `main` or `dev` during handoff).
-- **Local `main` vs. `origin/main`**: `main` is **7 verified commits ahead** of `origin/main` (`06c5636`, remote `git@github-vectra:lithix-src/vectra.git`):
-  - `613760f` — `chore(ops): enforce <=2 container image version pruning, persist rail width & sync progress state`
-  - `1c2c20f` — `feat(web): resizable Topics rail width, inline expanded topic cards & clear Knowledge Map Signal Score nodes`
-  - `4e18477` — `chore(phase14): remove frontend mock payloads, migrate runtime actions to strict vectraFetch & sync all docs`
-  - `e12c469` — `feat(phase13): saveable prompted reports, prompt-responsive synthesis & report-specific exports`
-  - `afa3ee4` — `fix(web): lock independent scrolling for Library, Article & Agent Brief panes`
-  - `38d2f47` — `feat(phase12): persistent tenant-isolated Agent Brief History, replay UX & strict-auth E2E`
-  - `12d3f20` — `fix(phase11): verify live PG17+AGE+pgvector & Redis, fix Dockerfile/seed FK flush/embed policy`
-- **Completed Delivery Scope**: Phases 1–15 complete (see [`IMPLEMENTATION_PLAN.md`](./IMPLEMENTATION_PLAN.md) & [`HANDOFF.md`](./HANDOFF.md)).
-- **Local Runtime Services**:
-  - FastAPI (`vectra-api`): `http://localhost:8000` (`--reload`).
-  - Next.js 15 (`@vectra/web`): `http://localhost:3100` (`NEXT_DIST_DIR=.next-e2e`).
-  - Sovereign Local LLM (Ollama): `http://localhost:11434` (`llama3.1:8b` online, 11 local models, `VECTRA_BLOCK_COMMERCIAL_LLMS=true`).
-- **Container Images**: Unused VECTRA images (`vectra-postgres-pg17-age-vector:local`, `redis:7.4-alpine`) removed; `<= 2` versions/repo pruning enforced via `uv run python scripts/vectra_cli.py prune-images` / `mise run prune:images`. Active external pods (`mycelis/*`, `rancher/*`, `nats*`, `searxng`, `pgvector:pg16`) untouched.
+- **Active Branch**: `slice/s1-s2-security-db-hardening` (branched from `wip/session-handoff` `ab930d7`; Slices S1 and S2 delivered & verified).
+- **Intake & Planning Artifacts**: [`.agents/reviews/2026-11-27-intake.md`](./.agents/reviews/2026-11-27-intake.md), [`.agents/intent.md`](./.agents/intent.md), [`.agents/proposals.md`](./.agents/proposals.md).
+- **Delivered in S1 & S2**:
+  - **S1 (`829acaa`)**: Enforced `resolve_tenant_context` across all 10 previously unauthenticated routes under `VECTRA_AUTH_MODE=strict`, added `X-Vectra-Webhook-Signature` HMAC verification, locked server-side `VECTRA_BLOCK_COMMERCIAL_LLMS` + local/RFC1918 host allowlist (blocking SSRF/Azure/DeepSeek/xAI), forbade disabling MCP KMS redaction/RLS binding, bound `tenant_org_id` + payload SHA-256 into MCP HMAC and forced `generate_local_rag_synthesis` to read verified `mcp_envelope.payload`, scoped Boardroom sessions by owner (`404`), isolated per-tenant global node weight overrides & private edge creation, and added [`tests/test_security_hardening_s1.py`](./tests/test_security_hardening_s1.py).
+  - **S2**: Added idempotent PG17 DDL + `vectra_app` (`NOSUPERUSER NOBYPASSRLS`) role invoked via `SET LOCAL ROLE vectra_app` in `tenant_session()`, unified per-tenant HKDF KMS across `seed.py`/`worker.py`/`routes_ingest_auth.py`, aligned ORM/SQL defaults & fixed Alembic async/SQLite execution, isolated `verify_vectra_stack.py` onto temp DB/state, enabled SQLite `WAL` + `busy_timeout` + `foreign_keys=ON`, hardened `VectraStateStore` with cross-process file locks / reload-before-write / Redis `WATCH`, and added [`tests/test_db_state_hardening_s2.py`](./tests/test_db_state_hardening_s2.py).
+- **Local Runtime Services**: `:3100` Next.js preview listening (`:8000` FastAPI & `:11434` Ollama currently stopped); `0` VECTRA containers/images.
 
 ---
 

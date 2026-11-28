@@ -88,7 +88,7 @@ class UserIntegration(Base):
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="healthy")  # healthy | expiring_soon | expired
     metadata_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    last_synced_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, default=utcnow)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -108,12 +108,12 @@ class CanonicalNode(Base):
     maturity_stage: Mapped[str] = mapped_column(String(32), nullable=False, default="production_scale")
     base_signal_score: Mapped[float] = mapped_column(Float, nullable=False, default=50.0)
     consultant_weight: Mapped[float] = mapped_column(Float, nullable=False, default=1.0)
-    adoption_velocity: Mapped[float] = mapped_column(Float, nullable=False, default=70.0)
-    verified_roi_score: Mapped[float] = mapped_column(Float, nullable=False, default=75.0)
+    adoption_velocity: Mapped[float] = mapped_column(Float, nullable=False, default=50.0)
+    verified_roi_score: Mapped[float] = mapped_column(Float, nullable=False, default=50.0)
     visibility: Mapped[str] = mapped_column(String(32), nullable=False, default="global")  # global | org_private | user_private
     owner_org_id: Mapped[str] = mapped_column(String(128), nullable=False, default="global")
     owner_user_id: Mapped[str] = mapped_column(String(128), nullable=False, default="system")
-    embedding: Mapped[List[float]] = mapped_column(EmbeddingVector(1536), nullable=False, default=list)
+    embedding: Mapped[List[float] | None] = mapped_column(EmbeddingVector(1536), nullable=True, default=list)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 

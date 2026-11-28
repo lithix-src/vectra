@@ -19,15 +19,15 @@
 | File | Key Symbols | Purpose |
 | :--- | :--- | :--- |
 | [`Dockerfile.postgres`](./Dockerfile.postgres) | `apache/age:release_PG17_1.7.0` + `pgvector` | Builds the PostgreSQL 17 container image with `age`, `vector`, and baked `init_extensions_and_rls.sql`. |
-| [`sql/init_extensions_and_rls.sql`](./sql/init_extensions_and_rls.sql) | `ENABLE` + `FORCE ROW LEVEL SECURITY` | PostgreSQL 17 DDL enabling `uuid-ossp`, `vector`, and `age`, plus all 5 `VARCHAR(64)`-keyed tables and RLS policies. |
-| [`vectra_db/models.py`](./vectra_db/models.py) | `EmbeddingVector`, `UserIntegration`, `CanonicalNode`, `NodeSource`, `AssociativeEdge`, `ConsultantNote` | SQLAlchemy 2.0 `DeclarativeBase` async ORM models with `String(64)` keys and dialect-aware `EmbeddingVector(1536)`. |
-| [`vectra_db/session.py`](./vectra_db/session.py) | `TenantContext`, `tenant_session`, `reset_engine`, `rls_visibility_filter` | Async engine/session manager setting `app.current_user_id` & `app.current_org_id` (`pool_pre_ping` on PG) + SQLite RLS filter. |
+| [`sql/init_extensions_and_rls.sql`](./sql/init_extensions_and_rls.sql) | `ENABLE` + `FORCE ROW LEVEL SECURITY` + `vectra_app` | PostgreSQL 17 idempotent DDL enabling `uuid-ossp`, `vector`, `age`, non-superuser `vectra_app` (`NOBYPASSRLS`) role, and all 5 `VARCHAR(64)`-keyed tables + RLS policies. |
+| [`vectra_db/models.py`](./vectra_db/models.py) | `EmbeddingVector`, `UserIntegration`, `CanonicalNode`, `NodeSource`, `AssociativeEdge`, `ConsultantNote` | SQLAlchemy 2.0 `DeclarativeBase` async ORM models aligned with PG17 SQL defaults and dialect-aware `EmbeddingVector(1536)`. |
+| [`vectra_db/session.py`](./vectra_db/session.py) | `TenantContext`, `tenant_session`, `reset_engine`, `rls_visibility_filter` | Async engine/session manager executing `SET LOCAL ROLE vectra_app` + `app.current_user_id`/`org_id` on PG17, SQLite `WAL` + `busy_timeout` + `foreign_keys=ON`, and SQLite RLS filter. |
 | [`vectra_db/pg_queries.py`](./vectra_db/pg_queries.py) | `find_similar_canonical_nodes`, `execute_age_subgraph_query` | Native PostgreSQL 17 `pgvector` HNSW cosine distance (`<=>`) search & Apache AGE openCypher execution with graceful SQLite/relational fallback. |
 | [`vectra_db/vault.py`](./vectra_db/vault.py) | `KMSEnvelopeVault`, `EncryptedEnvelope` | `AES-256-GCM` envelope encryption with per-record wrapped 256-bit DEKs and optional per-tenant HKDF-SHA256 KEKs (worker-only decrypt). |
 | [`vectra_db/security.py`](./vectra_db/security.py) | `derive_tenant_kek_hkdf()` | Deterministic per-tenant 256-bit KEK derivation via `HKDF-SHA256`, consumed by `KMSEnvelopeVault`. |
 | [`vectra_db/scoring.py`](./vectra_db/scoring.py) | `deterministic_embedding_1536`, `cosine_similarity`, `compute_composite_score`, `extract_wikilinks` | `1536-d` vector projection, cosine clustering (`> 0.84`), real-time composite scoring (`base_signal_component` + `S_auth` + `G_centrality`), and `[[Wikilink]]` parser. |
 | [`vectra_db/seed.py`](./vectra_db/seed.py) | `seed_database()` | Orchestrates modular fixtures from [`seed_nodes_core.py`](./vectra_db/seed_nodes_core.py), [`seed_nodes_verticals.py`](./vectra_db/seed_nodes_verticals.py), and [`seed_relations.py`](./vectra_db/seed_relations.py). |
-| [`verify_vectra_stack.py`](./verify_vectra_stack.py) | `run_verification()` | **14-stage** end-to-end verification suite covering RLS, KMS/HKDF, scoring, `[[Wikilinks]]`, webhooks, collectors, `.pptx`/`.md`, Local LLM, and Zero-Trust MCP. |
+| [`verify_vectra_stack.py`](./verify_vectra_stack.py) | `run_verification()` | Temp-isolated **14-stage** end-to-end verification suite covering RLS, KMS/HKDF, scoring, `[[Wikilinks]]`, webhooks, collectors, `.pptx`/`.md`, Local LLM, and Zero-Trust MCP without mutating workspace DB/state. |
 
 ---
 

@@ -1,29 +1,37 @@
-"""Persistent Runtime State Store (Redis + Compact JSON Fallback) (`apps/api/state_store.py`).
+"""Persistent Runtime State Store (Redis + Cross-Process Safe JSON Fallback) (`apps/api/state_store.py`).
 
 Provides `VectraStateStore` for persisting ephemeral runtime state across restarts:
 - X OAuth 2.0 PKCE state entries (`pkce_states`)
-- Boardroom Presentation sessions (`presentation_sessions`)
-- Zero-Trust MCP Gateway immutable audit log (`mcp_audit_log`)
+- Tenant-owned Boardroom Presentation sessions (`presentation_sessions`)
+- Zero-Trust MCP Gateway audit log (`mcp_audit_log`)
 - Temporal/Worker collector schedule overrides (`collector_schedules`)
+- Per-tenant Agent Brief history, Saved Reports & global node weight overrides
 
-Uses Redis (`REDIS_URL`) when the `redis` library is installed and Redis is reachable,
-otherwise transparently persists compact single-line JSON to `packages/db/.vectra_runtime_state.json`
-with an in-memory cache and safe atomic writes.
+Uses Redis (`REDIS_URL`) with optimistic `WATCH` retry when reachable, otherwise
+persists compact single-line JSON with cross-process file locking (`fcntl.flock` on POSIX),
+reload-before-write merge safety, and unique per-write atomic temp files.
 """
 from __future__ import annotations
 
 import json
 import os
 import threading
+import uuid
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Callable, Dict, Iterator, List
+
+try:
+    import fcntl  # type: ignore[import-not-found]
+except ImportError:  # pragma: no cover - Windows fallback
+    fcntl = None
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 DEFAULT_STATE_FILE = ROOT_DIR / "packages" / "db" / ".vectra_runtime_state.json"
 
 
 class VectraStateStore:
-    """Hybrid Redis / local JSON state store with in-memory cache and safe fallback."""
+    """Hybrid Redis / cross-process safe local JSON state store."""
 
     def __init__(
         self,
@@ -39,8 +47,9 @@ class VectraStateStore:
         self._redis_url = redis_url if redis_url is not None else os.getenv("REDIS_URL", "").strip()
         self._redis = self._connect_redis(self._redis_url)
         self._cache: Dict[str, Any] = {}
+        self._disk_sig: tuple[int, int] | None = None
         if self._redis is None:
-            self._load_disk_unlocked()
+            self._load_disk_unlocked(force=True)
 
     @staticmethod
     def _connect_redis(redis_url: str) -> Any | None:
@@ -71,27 +80,50 @@ class VectraStateStore:
     def _redis_key(self, namespace: str) -> str:
         return f"{self._key_prefix}{namespace}"
 
-    def _load_disk_unlocked(self) -> None:
+    @contextmanager
+    def _file_lock(self) -> Iterator[None]:
+        self._state_file.parent.mkdir(parents=True, exist_ok=True)
+        if fcntl is None:
+            yield
+            return
+        lock_path = self._state_file.with_name(f".{self._state_file.name}.lock")
+        with open(lock_path, "a+", encoding="utf-8") as lock_fh:
+            fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
+
+    def _load_disk_unlocked(self, *, force: bool = False) -> None:
         try:
-            if self._state_file.exists():
-                raw = self._state_file.read_text(encoding="utf-8").strip()
-                if raw:
-                    parsed = json.loads(raw)
-                    if isinstance(parsed, dict):
-                        self._cache = parsed
+            if not self._state_file.exists():
+                return
+            st = self._state_file.stat()
+            sig = (st.st_mtime_ns, st.st_size)
+            if not force and sig == self._disk_sig:
+                return
+            raw = self._state_file.read_text(encoding="utf-8").strip()
+            if raw:
+                parsed = json.loads(raw)
+                if isinstance(parsed, dict):
+                    self._cache = parsed
+                    self._disk_sig = sig
         except Exception:
             pass
 
     def _flush_disk_unlocked(self) -> None:
+        self._state_file.parent.mkdir(parents=True, exist_ok=True)
+        tmp_path = self._state_file.with_name(
+            f".{self._state_file.name}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp"
+        )
+        payload = json.dumps(self._cache, separators=(",", ":"), default=str)
         try:
-            self._state_file.parent.mkdir(parents=True, exist_ok=True)
-            tmp_path = self._state_file.with_suffix(".json.tmp")
-            # Compact single-line JSON keeps disk state small and Gate-2 LOC safe.
-            payload = json.dumps(self._cache, separators=(",", ":"), default=str)
             tmp_path.write_text(payload, encoding="utf-8")
             os.replace(tmp_path, self._state_file)
+            st = self._state_file.stat()
+            self._disk_sig = (st.st_mtime_ns, st.st_size)
         except Exception:
-            pass
+            tmp_path.unlink(missing_ok=True)
 
     def _read_namespace_unlocked(self, namespace: str, default: Any) -> Any:
         if self._redis is not None:
@@ -101,22 +133,50 @@ class VectraStateStore:
                     parsed = json.loads(raw)
                     self._cache[namespace] = parsed
                     return parsed
+                return default
             except Exception:
                 self._redis = None
-                self._load_disk_unlocked()
-        if namespace in self._cache:
-            return self._cache[namespace]
-        return default
+        self._load_disk_unlocked()
+        return self._cache.get(namespace, default)
 
-    def _write_namespace_unlocked(self, namespace: str, value: Any) -> None:
-        self._cache[namespace] = value
-        if self._redis is not None:
-            try:
-                self._redis.set(self._redis_key(namespace), json.dumps(value, separators=(",", ":"), default=str))
-                return
-            except Exception:
-                self._redis = None
-        self._flush_disk_unlocked()
+    def _mutate_namespace(
+        self,
+        namespace: str,
+        default_factory: Callable[[], Any],
+        mutator: Callable[[Any], tuple[Any, Any]],
+    ) -> Any:
+        with self._lock:
+            if self._redis is not None:
+                key = self._redis_key(namespace)
+                try:
+                    for _ in range(5):
+                        with self._redis.pipeline() as pipe:
+                            try:
+                                pipe.watch(key)
+                                raw = pipe.get(key)
+                                current = json.loads(raw) if raw is not None else default_factory()
+                                updated, result = mutator(current)
+                                pipe.multi()
+                                pipe.set(key, json.dumps(updated, separators=(",", ":"), default=str))
+                                pipe.execute()
+                                self._cache[namespace] = updated
+                                return result
+                            except Exception as exc:
+                                if exc.__class__.__name__ == "WatchError":
+                                    continue
+                                raise
+                except Exception:
+                    self._redis = None
+
+            with self._file_lock():
+                self._load_disk_unlocked(force=True)
+                current = self._cache.get(namespace)
+                if current is None:
+                    current = default_factory()
+                updated, result = mutator(current)
+                self._cache[namespace] = updated
+                self._flush_disk_unlocked()
+                return result
 
     def get_namespace(self, namespace: str) -> Dict[str, Any]:
         with self._lock:
@@ -124,13 +184,11 @@ class VectraStateStore:
             return dict(val) if isinstance(val, dict) else {}
 
     def set_namespace(self, namespace: str, data: Any) -> None:
-        with self._lock:
-            self._write_namespace_unlocked(namespace, data)
+        self._mutate_namespace(namespace, dict, lambda _cur: (data, None))
 
     def get_item(self, namespace: str, key: str, default: Any = None) -> Any:
         with self._lock:
-            bucket = self.get_namespace(namespace)
-            return bucket.get(key, default)
+            return self.get_namespace(namespace).get(key, default)
 
     def set_item(
         self,
@@ -140,23 +198,23 @@ class VectraStateStore:
         *,
         max_items: int | None = None,
     ) -> None:
-        with self._lock:
-            bucket = self.get_namespace(namespace)
+        def _apply(cur: Any) -> tuple[Dict[str, Any], None]:
+            bucket = dict(cur) if isinstance(cur, dict) else {}
             bucket[key] = value
             if max_items is not None and len(bucket) > max_items:
-                excess = len(bucket) - max_items
-                for old_key in list(bucket.keys())[:excess]:
+                for old_key in list(bucket.keys())[: len(bucket) - max_items]:
                     bucket.pop(old_key, None)
-            self._write_namespace_unlocked(namespace, bucket)
+            return bucket, None
+
+        self._mutate_namespace(namespace, dict, _apply)
 
     def pop_item(self, namespace: str, key: str, default: Any = None) -> Any:
-        with self._lock:
-            bucket = self.get_namespace(namespace)
-            if key not in bucket:
-                return default
-            val = bucket.pop(key)
-            self._write_namespace_unlocked(namespace, bucket)
-            return val
+        def _apply(cur: Any) -> tuple[Dict[str, Any], Any]:
+            bucket = dict(cur) if isinstance(cur, dict) else {}
+            val = bucket.pop(key, default)
+            return bucket, val
+
+        return self._mutate_namespace(namespace, dict, _apply)
 
     def delete_item(self, namespace: str, key: str) -> None:
         self.pop_item(namespace, key, None)
@@ -167,13 +225,14 @@ class VectraStateStore:
             return list(val) if isinstance(val, list) else []
 
     def prepend_list(self, namespace: str, item: Any, *, max_items: int = 100) -> List[Any]:
-        with self._lock:
-            items = self.get_list(namespace)
+        def _apply(cur: Any) -> tuple[List[Any], List[Any]]:
+            items = list(cur) if isinstance(cur, list) else []
             items.insert(0, item)
             if len(items) > max_items:
                 items = items[:max_items]
-            self._write_namespace_unlocked(namespace, items)
-            return list(items)
+            return items, list(items)
+
+        return self._mutate_namespace(namespace, list, _apply)
 
 
 _DEFAULT_STORE: VectraStateStore | None = None

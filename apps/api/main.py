@@ -96,7 +96,10 @@ from vectra_db import (  # noqa: E402
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_db_schema()
-    async with tenant_session(TenantContext(user_id="erik", org_id="vectra-advisory")) as session:
+    async with tenant_session(
+        TenantContext(user_id="erik", org_id="vectra-advisory"),
+        enforce_pg_role=False,
+    ) as session:
         await seed_database(session)
     yield
 

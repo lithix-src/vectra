@@ -32,10 +32,12 @@ async def seed_database(session: AsyncSession) -> dict[str, int]:
         return {"seeded": 0}
 
     now = datetime.now(timezone.utc)
-    vault = KMSEnvelopeVault()
 
     for spec in get_integrations_seed(now):
-        env = vault.encrypt_payload(spec["payload"], aad_context=f"{spec['owner_user_id']}:{spec['provider']}")
+        tenant_vault = KMSEnvelopeVault(tenant_id=f"{spec['owner_user_id']}@{spec['owner_org_id']}")
+        env = tenant_vault.encrypt_payload(
+            spec["payload"], aad_context=f"{spec['owner_user_id']}:{spec['provider']}"
+        )
         session.add(
             UserIntegration(
                 owner_user_id=spec["owner_user_id"],

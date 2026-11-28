@@ -26,8 +26,8 @@ VECTRA is Erik's multi-tenant Enterprise AI Intelligence & Advisory OS:
 ---
 
 ## 3. Active Slice Backlog
-- **S1** (Security & Cross-Tenant Isolation Hardening): Delivered on `slice/s1-s2-security-db-hardening`.
-- **S2** (PG17 Non-Superuser RLS, Unified HKDF KMS, Alembic & State Concurrency): In progress.
-- **S3** (Report-Specific `.pptx` Slides, Boardroom Synthesis & Live-Ollama Scheme Parity): Pending approval after S2.
-- **S4** (Container Networking `ollama:11434`, `pnpm lint`/`next build` Gates, `doctor` & `<= 350` LOC Trim): Pending approval after S2.
-- **S5** (Populate Apache AGE Graph, Strip Host Paths, Missing Doc ToCs & Publish `main`): Pending approval after S2.
+- **S1** (Security & Cross-Tenant Isolation Hardening): Delivered & verified (`829acaa` on `slice/s1-s2-security-db-hardening`).
+- **S2** (PG17 Non-Superuser `vectra_app` RLS Role, Unified HKDF KMS, Alembic Async/SQLite Parity, Temp-Isolated Verifier, SQLite WAL & Cross-Process `VectraStateStore`): Delivered & verified on `slice/s1-s2-security-db-hardening`.
+- **S3** (Report-Specific `.pptx` Slides, Boardroom Synthesis & Live-Ollama Scheme Parity): Ready for approval.
+- **S4** (Container Networking `ollama:11434`, `pnpm lint`/`next build` Gates, `doctor` & `<= 350` LOC Trim): Ready for approval.
+- **S5** (Populate Apache AGE Graph, Strip Host Paths, Missing Doc ToCs & Publish `main`): Ready for approval.

@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import asyncio
 import io
+import os
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -47,13 +49,37 @@ from main import (  # noqa: E402
 )
 from mcp_gateway import MCPJsonRpcRequest, MCPPolicyViolationError, MCPServerDefinition  # noqa: E402
 from pptx import Presentation  # noqa: E402
+from state_store import VectraStateStore, reset_state_store  # noqa: E402
 from tasks import parse_rss_or_atom_xml  # noqa: E402
-from vectra_db import TenantContext, derive_tenant_kek_hkdf, init_db_schema, seed_database, tenant_session  # noqa: E402
+from vectra_db import TenantContext, derive_tenant_kek_hkdf, init_db_schema, reset_engine, seed_database, tenant_session  # noqa: E402
 
 
 async def run_verification() -> None:
+    prev_db = os.environ.get("VECTRA_DATABASE_URL")
+    prev_state = os.environ.get("VECTRA_STATE_FILE")
+    with tempfile.TemporaryDirectory(prefix="vectra-verify-") as tmpdir:
+        tmp_path = Path(tmpdir)
+        os.environ["VECTRA_DATABASE_URL"] = f"sqlite+aiosqlite:///{(tmp_path / 'verify.db').as_posix()}"
+        os.environ["VECTRA_STATE_FILE"] = str(tmp_path / "verify_state.json")
+        reset_engine()
+        reset_state_store(VectraStateStore(redis_url="", state_file=tmp_path / "verify_state.json"))
+        try:
+            await _run_isolated_verification()
+        finally:
+            if prev_db is None:
+                os.environ.pop("VECTRA_DATABASE_URL", None)
+            else:
+                os.environ["VECTRA_DATABASE_URL"] = prev_db
+            if prev_state is None:
+                os.environ.pop("VECTRA_STATE_FILE", None)
+            else:
+                os.environ["VECTRA_STATE_FILE"] = prev_state
+            reset_engine()
+
+
+async def _run_isolated_verification() -> None:
     await init_db_schema()
-    async with tenant_session(TenantContext(user_id="erik", org_id="vectra-advisory")) as session:
+    async with tenant_session(TenantContext(user_id="erik", org_id="vectra-advisory"), enforce_pg_role=False) as session:
         await seed_database(session)
 
     # 1. Verify RLS Tenant Isolation (Erik sees 9 nodes, foreign tenant private node is blocked)

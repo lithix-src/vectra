@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, AsyncIterator
 
-from sqlalchemy import ColumnElement, and_, or_, text
+from sqlalchemy import ColumnElement, and_, event, or_, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 
 from .models import Base
@@ -47,9 +47,20 @@ def get_engine() -> AsyncEngine:
         engine_kwargs: dict[str, Any] = {"echo": False, "future": True}
         if url.startswith("sqlite"):
             DEFAULT_SQLITE_PATH.parent.mkdir(parents=True, exist_ok=True)
+            engine_kwargs["connect_args"] = {"timeout": 30}
         elif url.startswith("postgresql"):
             engine_kwargs["pool_pre_ping"] = True
         _engine = create_async_engine(url, **engine_kwargs)
+        if url.startswith("sqlite"):
+            @event.listens_for(_engine.sync_engine, "connect")
+            def _configure_sqlite_pragmas(dbapi_conn: Any, _rec: Any) -> None:
+                cursor = dbapi_conn.cursor()
+                try:
+                    cursor.execute("PRAGMA journal_mode=WAL")
+                    cursor.execute("PRAGMA busy_timeout=30000")
+                    cursor.execute("PRAGMA foreign_keys=ON")
+                finally:
+                    cursor.close()
     return _engine
 
 
@@ -71,12 +82,25 @@ async def init_db_schema() -> None:
 
 
 @asynccontextmanager
-async def tenant_session(tenant: TenantContext | None = None) -> AsyncIterator[AsyncSession]:
-    """Yield an AsyncSession scoped to the given tenant's RLS context."""
+async def tenant_session(
+    tenant: TenantContext | None = None,
+    *,
+    enforce_pg_role: bool = True,
+) -> AsyncIterator[AsyncSession]:
+    """Yield an AsyncSession scoped to the given tenant's RLS context (switching to `vectra_app` on PG)."""
     ctx = tenant or TenantContext()
     factory = get_session_factory()
     async with factory() as session:
         if _active_database_url().startswith("postgresql"):
+            if enforce_pg_role:
+                await session.execute(
+                    text(
+                        "DO $$ BEGIN "
+                        "IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'vectra_app') THEN "
+                        "EXECUTE 'SET LOCAL ROLE vectra_app'; "
+                        "END IF; END $$;"
+                    )
+                )
             await session.execute(
                 text("SELECT set_config('app.current_user_id', :uid, true)"),
                 {"uid": ctx.user_id},

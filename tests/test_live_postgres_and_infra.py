@@ -148,7 +148,7 @@ def test_live_postgres17_force_rls_and_pgvector_hnsw() -> None:
         erik = TenantContext(user_id="erik", org_id="vectra-advisory")
         foreign = TenantContext(user_id="other_consultant", org_id="other-org")
         await init_db_schema()
-        async with tenant_session(erik) as session:
+        async with tenant_session(erik, enforce_pg_role=False) as session:
             await seed_database(session)
             rls_rows = (
                 await session.execute(
@@ -159,21 +159,13 @@ def test_live_postgres17_force_rls_and_pgvector_hnsw() -> None:
             rls_map = {r[0]: (bool(r[1]), bool(r[2])) for r in rls_rows}
             for tbl in REQUIRED_RLS_TABLES:
                 assert rls_map.get(tbl) == (True, True), f"Missing ENABLE+FORCE RLS on {tbl}"
-            await session.execute(
-                text(
-                    "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'vectra_rls_probe') THEN "
-                    "CREATE ROLE vectra_rls_probe NOLOGIN NOSUPERUSER NOBYPASSRLS; END IF; "
-                    "GRANT SELECT ON canonical_nodes TO vectra_rls_probe; END $$;"
-                )
-            )
-            await session.commit()
 
-        # Raw SQL WITHOUT rls_visibility_filter: PostgreSQL FORCE RLS alone isolates foreign rows
+        # Raw SQL WITHOUT rls_visibility_filter or manual role switch: tenant_session() switches to vectra_app
         async with tenant_session(erik) as session:
-            await session.execute(text("SET LOCAL ROLE vectra_rls_probe"))
+            assert (await session.execute(text("SELECT current_user"))).scalar_one() == "vectra_app"
             assert (await session.execute(text("SELECT id FROM canonical_nodes WHERE id = 'node-foreign-tenant-secret'"))).fetchall() == []
         async with tenant_session(foreign) as session:
-            await session.execute(text("SET LOCAL ROLE vectra_rls_probe"))
+            assert (await session.execute(text("SELECT current_user"))).scalar_one() == "vectra_app"
             assert len((await session.execute(text("SELECT id FROM canonical_nodes WHERE id = 'node-foreign-tenant-secret'"))).fetchall()) == 1
 
         kyc_vec = deterministic_embedding_1536("Agentic KYC & Real-Time Fraud Settlement Pipelines")

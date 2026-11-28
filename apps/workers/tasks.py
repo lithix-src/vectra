@@ -156,7 +156,7 @@ def _persist_schedules(schedules: Dict[str, Dict[str, Any]]) -> None:
         existing = json.loads(state_file.read_text(encoding="utf-8") or "{}") if state_file.exists() else {}
         existing = existing if isinstance(existing, dict) else {}
         existing[_SCHEDULES_NAMESPACE] = schedules
-        tmp = state_file.with_suffix(".json.tmp")
+        tmp = state_file.with_name(f".{state_file.name}.{os.getpid()}.tmp")
         tmp.write_text(json.dumps(existing, separators=(",", ":"), default=str), encoding="utf-8")
         os.replace(tmp, state_file)
     except Exception:
