@@ -60,16 +60,16 @@
 
 ## 3. Signed Tenant AuthN, Strict CORS & Persistent Runtime State
 
-- **HMAC-SHA256 Tenant Tokens ([`auth.py`](./auth.py))**: `resolve_tenant_context()` inspects `Authorization: Bearer <token>` first (verifying HMAC-SHA256 signature and expiration via `VECTRA_AUTH_SECRET` / `VECTRA_KMS_MASTER_KEY`). In `VECTRA_AUTH_MODE=strict`, missing or unsigned requests receive `HTTP 401`; in `VECTRA_AUTH_MODE=dev` (default), query params `tenant_user_id` / `tenant_org_id` act as fallback.
+- **HMAC-SHA256 Tenant Tokens ([`auth.py`](./auth.py))**: `resolve_tenant_context()` inspects `Authorization: Bearer <token>` first (verifying HMAC-SHA256 signature and expiration via `VECTRA_AUTH_SECRET` / `VECTRA_KMS_MASTER_KEY`). In `VECTRA_AUTH_MODE=strict`, missing or unsigned requests receive `HTTP 401` across all REST, LLM, MCP, collector, OAuth connect, and Boardroom routes (and `/api/webhooks/inbound-email` requires `X-Vectra-Webhook-Signature` HMAC or Bearer auth); in `VECTRA_AUTH_MODE=dev` (default), query params `tenant_user_id` / `tenant_org_id` allow frictionless local use with public libraries.
 - **Explicit CORS Origins**: `CORSMiddleware` reads `VECTRA_ALLOWED_ORIGINS` (default `http://localhost:3000,http://127.0.0.1:3000`) instead of wildcard `*`.
-- **Persistent State Store ([`state_store.py`](./state_store.py))**: Uses Redis when `REDIS_URL` is configured and reachable, otherwise persists compact JSON to `packages/db/.vectra_runtime_state.json` for PKCE state (verified with `HTTP 400` on unknown/expired state), Boardroom sessions, Agent Brief history, Saved Reports, MCP audit logs, and collector schedules.
+- **Persistent State Store ([`state_store.py`](./state_store.py))**: Uses Redis when `REDIS_URL` is configured and reachable, otherwise persists compact JSON to `packages/db/.vectra_runtime_state.json` for PKCE state (verified with `HTTP 400` on unknown/expired state), tenant-owned Boardroom sessions (`HTTP 404` on foreign access), per-tenant global node weight overrides, Agent Brief history, Saved Reports, tenant-scoped MCP audit logs, and collector schedules.
 
 ---
 
 ## 4. Sovereign Local LLM Policy & Zero-Trust MCP Mediation
 
-- **Commercial Cloud Guardrail ([`llm_policy.py`](./llm_policy.py))**: Blocks `api.openai.com`, `api.anthropic.com`, `generativelanguage.googleapis.com`, `openrouter.ai`, etc., and model prefixes `gpt-*`, `claude-*`, `gemini-*`, `o1-*`, `o3-*`, `o4-*`.
-- **Mandatory MCP Envelope ([`mcp_gateway.py`](./mcp_gateway.py))**: `generate_local_rag_synthesis()` verifies the HMAC-SHA256 signature on `MCPMediatedEnvelope` before any model call executes, raising `MCPPolicyViolationError` on unmediated calls.
+- **Commercial Cloud & SSRF Guardrail ([`llm_policy.py`](./llm_policy.py))**: Enforces server-side `VECTRA_BLOCK_COMMERCIAL_LLMS=true` (cannot be overridden by request payloads), restricts endpoints to loopback, RFC1918 private LAN (excluding cloud metadata), or local Docker service hostnames, and blocks commercial model prefixes (`gpt-*`, `claude-*`, `gemini-*`, `azure/*`, `bedrock/*`, `deepseek-api/*`, `xai/*`, `o1-*`, `o3-*`, `o4-*`).
+- **Mandatory MCP Envelope ([`mcp_gateway.py`](./mcp_gateway.py))**: `update_policy()` forbids disabling mediation, direct-DB blocking, KMS redaction, or RLS binding; `sign_mcp_envelope()` binds `tenant_org_id` and a SHA-256 digest of `payload` into the HMAC; and `generate_local_rag_synthesis()` verifies the envelope and consumes only verified `mcp_envelope.payload` context.
 
 ---
 

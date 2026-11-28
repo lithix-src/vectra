@@ -123,6 +123,10 @@ class MCPZeroTrustGateway:
             raise MCPPolicyViolationError(
                 "Disabling MCP mediation or direct DB access blocking is forbidden by VECTRA security architecture."
             )
+        if not new_policy.redact_secrets_and_kms or not new_policy.require_tenant_rls_binding:
+            raise MCPPolicyViolationError(
+                "Disabling KMS/secret redaction or tenant RLS binding is forbidden by VECTRA Zero-Trust MCP policy."
+            )
         self.policy = new_policy.model_copy(deep=True)
         return self.policy
 
@@ -248,7 +252,20 @@ class MCPZeroTrustGateway:
             "vectra_get_consultant_notes",
         ]
         envelope_id = f"mcp-env-{uuid.uuid4().hex[:10]}"
-        sig = sign_mcp_envelope(envelope_id, mcp_session_id, tenant_user_id, tools_invoked)
+        envelope_payload = {
+            "nodes": subgraph_res.get("nodes", []),
+            "edges": subgraph_res.get("edges", []),
+            "citations": citations_res.get("citations", []),
+            "notes": notes_res.get("notes", []),
+        }
+        sig = sign_mcp_envelope(
+            envelope_id,
+            mcp_session_id,
+            tenant_user_id,
+            tools_invoked,
+            tenant_org_id=tenant_org_id,
+            payload=envelope_payload,
+        )
 
         return MCPMediatedEnvelope(
             envelope_id=envelope_id,
@@ -262,15 +279,10 @@ class MCPZeroTrustGateway:
                 "mcp://vectra-notes-mcp/field-notes",
             ],
             audit_ids=[audit_graph.audit_id, audit_cit.audit_id, audit_notes.audit_id],
-            direct_db_access_blocked=True,
-            kms_secrets_redacted=True,
+            direct_db_access_blocked=self.policy.block_direct_model_db_access,
+            kms_secrets_redacted=self.policy.redact_secrets_and_kms,
             signature_hmac=sig,
-            payload={
-                "nodes": subgraph_res.get("nodes", []),
-                "edges": subgraph_res.get("edges", []),
-                "citations": citations_res.get("citations", []),
-                "notes": notes_res.get("notes", []),
-            },
+            payload=envelope_payload,
         )
 
     async def create_rag_envelope(
@@ -291,9 +303,24 @@ class MCPZeroTrustGateway:
     ) -> Dict[str, Any]:
         return await dispatch_mcp_jsonrpc(self, req, tenant_user_id=tenant_user_id, tenant_org_id=tenant_org_id)
 
-    def get_status(self) -> Dict[str, Any]:
-        allowed_count = sum(1 for a in self.audit_log if a.decision == "ALLOWED")
-        denied_count = sum(1 for a in self.audit_log if a.decision == "DENIED")
+    def get_status(
+        self,
+        *,
+        tenant_user_id: str | None = None,
+        tenant_org_id: str | None = None,
+    ) -> Dict[str, Any]:
+        visible_log = (
+            [
+                a
+                for a in self.audit_log
+                if (a.tenant_user_id == tenant_user_id and a.tenant_org_id == tenant_org_id)
+                or a.tenant_user_id == "system"
+            ]
+            if (tenant_user_id and tenant_org_id)
+            else list(self.audit_log)
+        )
+        allowed_count = sum(1 for a in visible_log if a.decision == "ALLOWED")
+        denied_count = sum(1 for a in visible_log if a.decision == "DENIED")
         return {
             "gateway_id": "vectra-zero-trust-mcp-gateway",
             "protocol_version": "2025-03-26",
@@ -303,11 +330,11 @@ class MCPZeroTrustGateway:
             "tools": MCP_TOOLS_CATALOG,
             "resources": MCP_RESOURCES_CATALOG,
             "audit_summary": {
-                "total_events": len(self.audit_log),
+                "total_events": len(visible_log),
                 "allowed_count": allowed_count,
                 "denied_count": denied_count,
             },
-            "recent_audit_log": [a.model_dump() for a in self.audit_log[:25]],
+            "recent_audit_log": [a.model_dump() for a in visible_log[:25]],
         }
 
 

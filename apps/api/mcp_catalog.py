@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import os
 import re
 import uuid
@@ -298,8 +299,24 @@ def _signing_secret() -> bytes:
     ).encode("utf-8")
 
 
-def sign_mcp_envelope(envelope_id: str, mcp_session_id: str, tenant_user_id: str, tools: List[str]) -> str:
-    msg = f"{envelope_id}:{mcp_session_id}:{tenant_user_id}:{','.join(tools)}".encode("utf-8")
+def _payload_digest(payload: Dict[str, Any] | None) -> str:
+    canonical = json.dumps(payload or {}, sort_keys=True, separators=(",", ":"), default=str)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def sign_mcp_envelope(
+    envelope_id: str,
+    mcp_session_id: str,
+    tenant_user_id: str,
+    tools: List[str],
+    tenant_org_id: str = "",
+    payload: Dict[str, Any] | None = None,
+) -> str:
+    digest = _payload_digest(payload)
+    msg = (
+        f"{envelope_id}:{mcp_session_id}:{tenant_user_id}:{tenant_org_id}:"
+        f"{','.join(tools)}:{digest}"
+    ).encode("utf-8")
     return hmac.new(_signing_secret(), msg, hashlib.sha256).hexdigest()
 
 
@@ -319,6 +336,8 @@ def verify_mcp_envelope(envelope: MCPMediatedEnvelope | None) -> None:
         envelope.mcp_session_id,
         envelope.tenant_user_id,
         envelope.tools_invoked,
+        tenant_org_id=envelope.tenant_org_id,
+        payload=envelope.payload,
     )
     if not hmac.compare_digest(envelope.signature_hmac, expected_sig):
         raise MCPPolicyViolationError("Invalid HMAC signature on MCPMediatedEnvelope.")

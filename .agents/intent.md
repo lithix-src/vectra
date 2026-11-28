@@ -1,0 +1,33 @@
+# VECTRA — Product Intent & Approved Delivery Roadmap (`.agents/intent.md`)
+
+> Concise record of product intent and human-approved architecture decisions. Keep clean and remove superseded entries as slices close.
+
+## Table of Contents
+1. [Core Product Intent](#1-core-product-intent)
+2. [Approved Engineering Decisions](#2-approved-engineering-decisions)
+3. [Active Slice Backlog](#3-active-slice-backlog)
+
+---
+
+## 1. Core Product Intent
+VECTRA is Erik's multi-tenant Enterprise AI Intelligence & Advisory OS:
+- **Zero-Trust & Sovereign Local-First**: Runs 100% local LLMs/embeddings (`VECTRA_BLOCK_COMMERCIAL_LLMS=true`) behind an HMAC-verified Zero-Trust MCP Gateway with true multi-tenant isolation (`global` | `org_private` | `user_private`).
+- **Useful Out-of-the-Box Without Optional Auth Creds**: Public enterprise knowledge libraries, collectors, and local analysis remain usable even when optional external/auth credentials are not configured, while enforcing strict Bearer/HMAC boundaries whenever `VECTRA_AUTH_MODE=strict` is enabled.
+- **Evidence-Backed Prompted Reporting**: Users explore topics via a calm 2-pane reader / resizable Knowledge Map and save reusable prompted reports whose deliverables (`.pptx`, `.md`, Boardroom) fully reflect each report.
+
+---
+
+## 2. Approved Engineering Decisions (`2026-11-27`)
+1. **Execution Order**: Land **S1** (Security & Cross-Tenant Isolation) first, followed immediately by **S2** (PG17 non-superuser `NOBYPASSRLS` role, unified per-tenant HKDF KMS, ORM/Alembic parity, temp-isolated stack verifier, SQLite WAL & cross-process `VectraStateStore`).
+2. **Apache AGE Graph (`vectra_knowledge_graph`)**: Populate vertices/edges on PostgreSQL and document its exact usage in S5.
+3. **Production Optional Auth Ergonomics**: Keep VECTRA usable with public libraries even if optional auth credentials are missing (do not fail-fast startup solely on missing optional auth creds).
+4. **Hygiene**: Maintain `.agents/` standard artifacts cleanly and prune obsolete files and old container images (`<= 2` versions per repository).
+
+---
+
+## 3. Active Slice Backlog
+- **S1** (Security & Cross-Tenant Isolation Hardening): Delivered on `slice/s1-s2-security-db-hardening`.
+- **S2** (PG17 Non-Superuser RLS, Unified HKDF KMS, Alembic & State Concurrency): In progress.
+- **S3** (Report-Specific `.pptx` Slides, Boardroom Synthesis & Live-Ollama Scheme Parity): Pending approval after S2.
+- **S4** (Container Networking `ollama:11434`, `pnpm lint`/`next build` Gates, `doctor` & `<= 350` LOC Trim): Pending approval after S2.
+- **S5** (Populate Apache AGE Graph, Strip Host Paths, Missing Doc ToCs & Publish `main`): Pending approval after S2.

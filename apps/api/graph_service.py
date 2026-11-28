@@ -8,6 +8,7 @@ from typing import Any, Dict, List
 from fastapi import HTTPException
 from schemas import INDUSTRY_VERTICALS, NoteUpdateRequest
 from sqlalchemy import select
+from state_store import get_state_store
 from vectra_db import (
     AssociativeEdge,
     CanonicalNode,
@@ -123,13 +124,18 @@ async def build_rls_graph_payload(
             incident_edges_by_node.setdefault(e.source_node_id, []).append((e.relation_type, e.weight))
             incident_edges_by_node.setdefault(e.target_node_id, []).append((e.relation_type, e.weight))
 
+        weight_overrides = get_state_store().get_namespace(
+            f"tenant_node_weights:{tenant.org_id}:{tenant.user_id}"
+        )
         serialized_nodes: List[Dict[str, Any]] = []
         for node in filtered_nodes:
             node_srcs = sources_by_node.get(node.id, [])
+            override = weight_overrides.get(node.id)
+            effective_weight = float(override) if isinstance(override, (int, float)) else node.consultant_weight
             score_info = compute_composite_score(
                 sources=[(s.authority_tier, s.published_at) for s in node_srcs],
                 incident_edges=incident_edges_by_node.get(node.id, []),
-                consultant_weight=node.consultant_weight,
+                consultant_weight=effective_weight,
                 base_signal_score=node.base_signal_score,
             )
             note_obj = notes_by_node.get(node.id)
@@ -147,7 +153,7 @@ async def build_rls_graph_payload(
                     "industry_verticals": node.industry_verticals,
                     "maturity_stage": node.maturity_stage,
                     "base_signal_score": node.base_signal_score,
-                    "consultant_weight": node.consultant_weight,
+                    "consultant_weight": effective_weight,
                     "composite_score": score_info["composite_score"],
                     "score_breakdown": score_info,
                     "adoption_velocity": node.adoption_velocity,
@@ -269,13 +275,14 @@ async def sync_consultant_note_and_wikilinks(
                     AssociativeEdge.source_node_id == node_id,
                     AssociativeEdge.target_node_id == target_node.id,
                     AssociativeEdge.relation_type == req.default_relation_type,
-                    rls_visibility_filter(AssociativeEdge, tenant),
+                    AssociativeEdge.visibility == "user_private",
+                    AssociativeEdge.owner_user_id == tenant.user_id,
                 )
                 existing_edge = (await session.execute(edge_stmt)).scalars().first()
                 if existing_edge:
                     existing_edge.is_user_created = True
                     existing_edge.weight = max(existing_edge.weight, 2.2)
-                    existing_edge.consultant_note = f"Linked via [[{target_node.title}]] in Erik's Field Notes"
+                    existing_edge.consultant_note = f"Linked via [[{target_node.title}]] in Consultant Field Notes"
                     edge_obj = existing_edge
                 else:
                     edge_obj = AssociativeEdge(

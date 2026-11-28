@@ -220,23 +220,44 @@ async def generate_local_rag_synthesis(
     validate_sovereign_local_policy(cfg)
     start = time.perf_counter()
 
+    # Bind prompt strictly to verified MCP envelope payload (allowing caller-requested ordering of verified IDs only).
+    env_payload = getattr(mcp_envelope, "payload", {}) or {}
+    verified_nodes_by_id = {n["id"]: n for n in env_payload.get("nodes", []) if isinstance(n, dict) and n.get("id")}
+    ordered_ids = [n["id"] for n in selected_nodes if isinstance(n, dict) and n.get("id") in verified_nodes_by_id]
+    eff_nodes = [verified_nodes_by_id[nid] for nid in ordered_ids] or list(verified_nodes_by_id.values())
+    eff_edges = list(env_payload.get("edges", []))
+    verified_cits_by_id = {
+        c["source_id"]: c for c in env_payload.get("citations", []) if isinstance(c, dict) and c.get("source_id")
+    }
+    ordered_cits = [
+        verified_cits_by_id[c["source_id"]]
+        for c in citations_summary
+        if isinstance(c, dict) and c.get("source_id") in verified_cits_by_id
+    ]
+    eff_citations = ordered_cits or list(verified_cits_by_id.values())
+    eff_notes = [
+        f"Consultant Note on '{note.get('node_title', '')}': {note.get('consultant_note', '')}"
+        for note in env_payload.get("notes", [])
+        if isinstance(note, dict) and note.get("consultant_note")
+    ]
+
     nodes_context = "\n".join(
         f"- [{n['id']}] {n['title']} (Composite Score: {n['composite_score']}, ROI: {n['verified_roi_score']})\n"
         f"  Executive: {n['summary_executive']}\n"
         f"  Technical: {n['summary_technical']}\n"
         f"  Contrarian: {n['summary_contrarian']}\n"
         f"  Builder Reality: {n['claim_builder']} | Production Proof: {n['claim_production']}"
-        for n in selected_nodes
+        for n in eff_nodes
     )
     edges_context = "\n".join(
         f"- {e['source_node_id']} --[{e['relation_type']} (w={e['weight']})]--> {e['target_node_id']}"
-        for e in selected_edges
+        for e in eff_edges
     )
     citations_context = "\n".join(
         f"- [{c['provenance_license'].upper()}] {c['source_name']} ({c['direct_url']}): \"{c['exact_quote']}\""
-        for c in citations_summary[:12]
+        for c in eff_citations[:12]
     )
-    notes_context = "\n".join(f"- {note}" for note in notes_included) or "None provided."
+    notes_context = "\n".join(f"- {note}" for note in eff_notes) or "None provided."
 
     system_prompt = (
         "You are VECTRA Subgraph Co-Pilot, a local-only enterprise AI advisory strategist. "

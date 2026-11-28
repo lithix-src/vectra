@@ -5,8 +5,10 @@ ensuring `[Subscriber Licensed]` citations and `user_private` consultant notes n
 """
 from __future__ import annotations
 
+import ipaddress
 import math
 import os
+import re
 from typing import Any, Dict, List, Literal
 from urllib.parse import urlparse
 
@@ -85,6 +87,7 @@ PROVIDER_DEFAULTS: Dict[str, Dict[str, Any]] = {
 
 FORBIDDEN_COMMERCIAL_HOSTS = {
     "api.openai.com",
+    "openai.azure.com",
     "api.anthropic.com",
     "generativelanguage.googleapis.com",
     "api.cohere.ai",
@@ -94,7 +97,10 @@ FORBIDDEN_COMMERCIAL_HOSTS = {
     "api.together.xyz",
     "api.fireworks.ai",
     "api.perplexity.ai",
+    "api.deepseek.com",
+    "api.x.ai",
     "openrouter.ai",
+    "amazonaws.com",
 }
 
 FORBIDDEN_COMMERCIAL_MODEL_PREFIXES = (
@@ -103,6 +109,7 @@ FORBIDDEN_COMMERCIAL_MODEL_PREFIXES = (
     "o3-",
     "o4-",
     "openai/",
+    "azure/",
     "text-embedding-3-",
     "text-embedding-ada-",
     "claude-",
@@ -110,8 +117,28 @@ FORBIDDEN_COMMERCIAL_MODEL_PREFIXES = (
     "gemini-",
     "vertex_ai/",
     "bedrock/",
+    "deepseek-api/",
+    "xai/",
     "command-r",
 )
+
+_LOCAL_HOSTNAMES = {"localhost", "host.docker.internal", "gateway.docker.internal"}
+_COMPOSE_SERVICE_RE = re.compile(r"^[a-z0-9](?:[a-z0-9\-]{0,61}[a-z0-9])?$")
+
+
+def _is_allowed_local_host(host: str) -> bool:
+    """Allow loopback, RFC1918 private IPs (excluding cloud metadata/link-local), or dotless local service names."""
+    if not host:
+        return False
+    if host in _LOCAL_HOSTNAMES or host.endswith(".local") or host.endswith(".internal"):
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+        if ip.is_link_local or ip.is_multicast or ip.is_unspecified:
+            return False
+        return ip.is_loopback or ip.is_private
+    except ValueError:
+        return "." not in host and bool(_COMPOSE_SERVICE_RE.match(host))
 
 
 class SovereignPolicyViolationError(ValueError):
@@ -142,11 +169,20 @@ class CopilotLLMGeneration(BaseModel):
 
 
 def validate_sovereign_local_policy(config: LocalLLMConfig) -> None:
-    """Ensure neither base_url nor model references a commercial cloud LLM service."""
-    if not config.block_commercial_models:
+    """Ensure neither base_url nor model references a commercial cloud or non-local LLM service."""
+    env_enforced = os.getenv("VECTRA_BLOCK_COMMERCIAL_LLMS", "true").strip().lower() != "false"
+    if env_enforced and not config.block_commercial_models:
+        raise CommercialModelPolicyError(
+            "Disabling block_commercial_models is blocked while VECTRA_BLOCK_COMMERCIAL_LLMS=true."
+        )
+    if not env_enforced and not config.block_commercial_models:
         return
 
     parsed = urlparse(config.base_url)
+    if parsed.scheme not in {"http", "https"}:
+        raise CommercialModelPolicyError(
+            f"Unsupported LLM endpoint scheme '{parsed.scheme or 'none'}'; only local http/https URLs are permitted."
+        )
     host = (parsed.hostname or "").lower()
     if host in FORBIDDEN_COMMERCIAL_HOSTS or any(
         host.endswith(f".{domain}") for domain in FORBIDDEN_COMMERCIAL_HOSTS
@@ -154,6 +190,11 @@ def validate_sovereign_local_policy(config: LocalLLMConfig) -> None:
         raise CommercialModelPolicyError(
             f"Commercial cloud host '{host}' is blocked by VECTRA Sovereign Local LLM Policy. "
             "Use a local runtime (Ollama, LiteLLM Local Proxy, vLLM, llama.cpp, or LM Studio)."
+        )
+    if not _is_allowed_local_host(host):
+        raise CommercialModelPolicyError(
+            f"Remote non-local host '{host or config.base_url}' is blocked by VECTRA Sovereign Local LLM Policy. "
+            "Only loopback, RFC1918 private LAN, or local Docker service endpoints are permitted."
         )
 
     for field_label, model_name in (("model", config.model), ("embedding_model", config.embedding_model)):

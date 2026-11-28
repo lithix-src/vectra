@@ -80,6 +80,7 @@ from routes_ingest_auth import (  # noqa: E402
 from routes_search import (  # noqa: E402
     get_knowledge_timeline, router as search_router, search_knowledge_base,
 )
+from state_store import get_state_store  # noqa: E402
 from schemas import (  # noqa: E402
     CollectorScheduleUpdateRequest, CopilotCitationRef, CopilotQueryRequest,
     CopilotStructuredResponse, CreateEdgeRequest, CreatePresentationSessionRequest,
@@ -133,14 +134,21 @@ async def health_check() -> Dict[str, Any]:
 
 
 @app.get("/api/llm/status")
-async def get_local_llm_runtime_status() -> Dict[str, Any]:
+async def get_local_llm_runtime_status(
+    tenant: TenantContext = Depends(resolve_tenant_context),
+) -> Dict[str, Any]:
     """Probe the active Sovereign Local LLM & Embedding runtime."""
+    _ = tenant
     return await probe_local_llm_status()
 
 
 @app.post("/api/llm/config")
-async def update_local_llm_runtime_config(req: LocalLLMConfig) -> Dict[str, Any]:
+async def update_local_llm_runtime_config(
+    req: LocalLLMConfig,
+    tenant: TenantContext = Depends(resolve_tenant_context),
+) -> Dict[str, Any]:
     """Update active local LLM provider/model while blocking commercial cloud endpoints."""
+    _ = tenant
     try:
         updated = set_active_llm_config(req)
     except CommercialModelPolicyError as exc:
@@ -149,35 +157,56 @@ async def update_local_llm_runtime_config(req: LocalLLMConfig) -> Dict[str, Any]
 
 
 @app.post("/api/llm/embed")
-async def create_local_embedding(req: LocalEmbedRequest) -> Dict[str, Any]:
+async def create_local_embedding(
+    req: LocalEmbedRequest,
+    tenant: TenantContext = Depends(resolve_tenant_context),
+) -> Dict[str, Any]:
     """Compute a 1536-d vector embedding using the configured local embedding model."""
+    _ = tenant
     return await embed_text_local_1536(req.text)
 
 
 @app.get("/api/mcp/status")
-async def get_mcp_gateway_status() -> Dict[str, Any]:
-    """Return Zero-Trust MCP Gateway policy, registered MCP servers/tools, and immutable audit log."""
-    return mcp_gateway.get_status()
+async def get_mcp_gateway_status(
+    tenant_user_id: str = "erik",
+    tenant_org_id: str = "vectra-advisory",
+    tenant: TenantContext = Depends(resolve_tenant_context),
+) -> Dict[str, Any]:
+    """Return Zero-Trust MCP Gateway policy, registered MCP servers/tools, and tenant-scoped audit log."""
+    ctx = coerce_tenant_context(tenant, tenant_user_id, tenant_org_id)
+    return mcp_gateway.get_status(tenant_user_id=ctx.user_id, tenant_org_id=ctx.org_id)
 
 
 @app.post("/api/mcp/policy")
-async def update_mcp_gateway_policy(req: MCPGatewayPolicyConfig) -> Dict[str, Any]:
-    """Update Zero-Trust MCP Gateway policy (rejects enabling unproxied stdio or direct DB access)."""
+async def update_mcp_gateway_policy(
+    req: MCPGatewayPolicyConfig,
+    tenant_user_id: str = "erik",
+    tenant_org_id: str = "vectra-advisory",
+    tenant: TenantContext = Depends(resolve_tenant_context),
+) -> Dict[str, Any]:
+    """Update Zero-Trust MCP Gateway policy (rejects weakening zero-trust invariants)."""
+    ctx = coerce_tenant_context(tenant, tenant_user_id, tenant_org_id)
     try:
         mcp_gateway.update_policy(req)
     except MCPPolicyViolationError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return mcp_gateway.get_status()
+    return mcp_gateway.get_status(tenant_user_id=ctx.user_id, tenant_org_id=ctx.org_id)
 
 
 @app.post("/api/mcp/servers")
-async def register_mcp_server(req: MCPServerDefinition) -> Dict[str, Any]:
+async def register_mcp_server(
+    req: MCPServerDefinition,
+    tenant_user_id: str = "erik",
+    tenant_org_id: str = "vectra-advisory",
+    tenant: TenantContext = Depends(resolve_tenant_context),
+) -> Dict[str, Any]:
     """Register or update an MCP server definition (blocks unproxied stdio transport)."""
+    ctx = coerce_tenant_context(tenant, tenant_user_id, tenant_org_id)
     try:
         mcp_gateway.register_or_update_server(req)
     except MCPPolicyViolationError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return mcp_gateway.get_status()
+    return mcp_gateway.get_status(tenant_user_id=ctx.user_id, tenant_org_id=ctx.org_id)
 
 
 @app.post("/api/mcp/rpc")
@@ -232,13 +261,22 @@ async def update_node_weight(
     tenant: TenantContext = Depends(resolve_tenant_context),
 ) -> Dict[str, Any]:
     ctx = coerce_tenant_context(tenant, tenant_user_id, tenant_org_id)
+    new_weight = round(float(req.consultant_weight), 2)
     async with tenant_session(ctx) as session:
         stmt = select(CanonicalNode).where(CanonicalNode.id == node_id, rls_visibility_filter(CanonicalNode, ctx))
         node = (await session.execute(stmt)).scalars().first()
         if not node:
             raise HTTPException(status_code=404, detail=f"Node {node_id} not found in tenant RLS view")
-        node.consultant_weight = round(float(req.consultant_weight), 2)
-        await session.commit()
+        if node.visibility == "user_private" and node.owner_user_id == ctx.user_id:
+            node.consultant_weight = new_weight
+            await session.commit()
+        else:
+            get_state_store().set_item(
+                f"tenant_node_weights:{ctx.org_id}:{ctx.user_id}",
+                node_id,
+                new_weight,
+                max_items=512,
+            )
     graph = await build_rls_graph_payload(tenant=ctx)
     return {"status": "updated", "node": next((n for n in graph["nodes"] if n["id"] == node_id), None)}
 
@@ -258,7 +296,8 @@ async def create_manual_edge(
             AssociativeEdge.source_node_id == req.source_node_id,
             AssociativeEdge.target_node_id == req.target_node_id,
             AssociativeEdge.relation_type == req.relation_type,
-            rls_visibility_filter(AssociativeEdge, ctx),
+            AssociativeEdge.visibility == "user_private",
+            AssociativeEdge.owner_user_id == ctx.user_id,
         )
         edge = (await session.execute(existing_stmt)).scalars().first()
         if edge:

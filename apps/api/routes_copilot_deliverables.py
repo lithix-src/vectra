@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List
 
 from auth import coerce_tenant_context, resolve_tenant_context
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 from graph_service import build_rls_graph_payload
 from llm_runtime import CopilotLLMGeneration, generate_local_rag_synthesis
@@ -26,7 +26,6 @@ from vectra_db import TenantContext
 
 router = APIRouter()
 _PRESENTATION_NAMESPACE = "presentation_sessions"
-_PRESENTATION_SESSIONS: Dict[str, Dict[str, Any]] = {}
 
 
 async def run_copilot_synthesis_for_tenant(
@@ -54,7 +53,7 @@ async def run_copilot_synthesis_for_tenant(
     }.get(req.variant_lens, "Executive Synthesis")
 
     notes_included = [
-        f"Erik's Note on '{note['node_title']}': {note['consultant_note']}"
+        f"Consultant Note ({ctx.user_id}) on '{note['node_title']}': {note['consultant_note']}"
         for note in mcp_envelope.payload["notes"]
     ]
 
@@ -137,9 +136,11 @@ async def create_presentation_session(
         e for e in graph["edges"] if e["source_node_id"] in node_ids_set and e["target_node_id"] in node_ids_set
     ]
 
-    session_id = f"boardroom-{uuid.uuid4().hex[:8]}"
+    session_id = f"boardroom-{uuid.uuid4().hex[:16]}"
     payload = {
         "session_id": session_id,
+        "owner_user_id": ctx.user_id,
+        "owner_org_id": ctx.org_id,
         "title": req.title,
         "variant_lens": req.variant_lens,
         "industry_vertical": req.industry_vertical,
@@ -149,10 +150,6 @@ async def create_presentation_session(
         "edges": edges,
     }
     get_state_store().set_item(_PRESENTATION_NAMESPACE, session_id, payload, max_items=128)
-    _PRESENTATION_SESSIONS[session_id] = payload
-    if len(_PRESENTATION_SESSIONS) > 128:
-        oldest = next(iter(_PRESENTATION_SESSIONS))
-        _PRESENTATION_SESSIONS.pop(oldest, None)
     return payload
 
 
@@ -163,28 +160,15 @@ async def get_presentation_session(
     tenant_org_id: str = "vectra-advisory",
     tenant: TenantContext = Depends(resolve_tenant_context),
 ) -> Dict[str, Any]:
-    if session_id in _PRESENTATION_SESSIONS:
-        return _PRESENTATION_SESSIONS[session_id]
-    persisted = get_state_store().get_item(_PRESENTATION_NAMESPACE, session_id, None)
-    if isinstance(persisted, dict):
-        _PRESENTATION_SESSIONS[session_id] = persisted
-        return persisted
-
     ctx = coerce_tenant_context(tenant, tenant_user_id, tenant_org_id)
-    graph = await build_rls_graph_payload(tenant=ctx, vertical="All Verticals")
-    return {
-        "session_id": session_id,
-        "title": "VECTRA Executive Boardroom Briefing",
-        "variant_lens": "c_suite",
-        "industry_vertical": "All Verticals",
-        "copilot_synthesis": (
-            "Production AI value in 2026 concentrates in deterministic state-graph orchestration, "
-            "disaggregated vLLM inference, and citation-locked domain workflows."
-        ),
-        "created_at": datetime.now(timezone.utc).isoformat(),
-        "nodes": graph["nodes"],
-        "edges": graph["edges"],
-    }
+    persisted = get_state_store().get_item(_PRESENTATION_NAMESPACE, session_id, None)
+    if (
+        not isinstance(persisted, dict)
+        or persisted.get("owner_user_id") != ctx.user_id
+        or persisted.get("owner_org_id") != ctx.org_id
+    ):
+        raise HTTPException(status_code=404, detail=f"Presentation session {session_id} not found")
+    return persisted
 
 
 @router.post("/api/export/pptx")
@@ -272,7 +256,7 @@ async def export_executive_brief(
             f"- **Contrarian Skeptic Counterpoint**: {n['summary_contrarian']}",
         ])
         if n.get("consultant_note"):
-            lines.append(f"- **Erik's Private Field Note**: _{n['consultant_note']}_")
+            lines.append(f"- **Private Field Note ({ctx.user_id})**: _{n['consultant_note']}_")
         lines.append("")
 
     lines.extend([
