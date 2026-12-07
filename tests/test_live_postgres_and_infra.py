@@ -189,7 +189,11 @@ def test_live_postgres17_force_rls_and_pgvector_hnsw() -> None:
 @LIVE_INFRA_SKIP
 def test_live_redis_state_store() -> None:
     """Opt-in: Verify live Redis backend persistence via `VectraStateStore`."""
-    store = VectraStateStore(redis_url=os.getenv("REDIS_URL", "redis://127.0.0.1:6379/0"), key_prefix="vectra:live_test:")
+    live_redis_url = os.getenv(
+        "VECTRA_LIVE_REDIS_URL",
+        os.getenv("REDIS_URL", "redis://127.0.0.1:6379/0"),
+    )
+    store = VectraStateStore(redis_url=live_redis_url, key_prefix="vectra:live_test:")
     assert store.backend == "redis"
     key = f"probe-{uuid.uuid4().hex[:8]}"
     store.set_item("live_probe", key, {"status": "ok"})

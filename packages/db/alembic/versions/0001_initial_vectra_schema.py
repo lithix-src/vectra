@@ -17,11 +17,50 @@ branch_labels = None
 depends_on = None
 
 
+def _split_sql_statements(sql_text: str) -> list[str]:
+    """Split PostgreSQL DDL into single statements for asyncpg prepared execution."""
+    statements: list[str] = []
+    buf: list[str] = []
+    in_single = False
+    in_dollar = False
+    i, n = 0, len(sql_text)
+    while i < n:
+        ch = sql_text[i]
+        if not in_single and not in_dollar and ch == "-" and i + 1 < n and sql_text[i + 1] == "-":
+            end_line = sql_text.find("\n", i)
+            i = n if end_line == -1 else end_line + 1
+            continue
+        if not in_single and sql_text[i : i + 2] == "$$":
+            in_dollar = not in_dollar
+            buf.append("$$")
+            i += 2
+            continue
+        if not in_dollar and ch == "'":
+            in_single = not in_single
+            buf.append(ch)
+            i += 1
+            continue
+        if ch == ";" and not in_single and not in_dollar:
+            stmt = "".join(buf).strip()
+            if stmt:
+                statements.append(stmt)
+            buf = []
+            i += 1
+            continue
+        buf.append(ch)
+        i += 1
+    tail = "".join(buf).strip()
+    if tail:
+        statements.append(tail)
+    return statements
+
+
 def upgrade() -> None:
     bind = op.get_bind()
     if bind.dialect.name == "postgresql":
         sql_path = Path(__file__).resolve().parents[2] / "sql" / "init_extensions_and_rls.sql"
-        op.execute(sql_path.read_text(encoding="utf-8"))
+        for statement in _split_sql_statements(sql_path.read_text(encoding="utf-8")):
+            op.execute(statement)
     else:
         Base.metadata.create_all(bind=bind)
 
