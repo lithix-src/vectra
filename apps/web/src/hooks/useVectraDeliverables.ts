@@ -162,6 +162,7 @@ export function useVectraDeliverables({
           copilot_synthesis: report
             ? report.synthesis.executive_answer
             : copilotResponse?.executive_answer || null,
+          report_scheme: report ? report.report_scheme : null,
           report_prompt: report ? report.prompt : lastExecutedQuestion || null,
           key_findings: report
             ? report.synthesis.architectural_implications
@@ -242,6 +243,17 @@ export function useVectraDeliverables({
           copilot_synthesis: report
             ? report.synthesis.executive_answer
             : copilotResponse?.executive_answer || null,
+          report_scheme: report ? report.report_scheme : null,
+          report_prompt: report ? report.prompt : lastExecutedQuestion || null,
+          key_findings: report
+            ? report.synthesis.architectural_implications
+            : copilotResponse?.architectural_implications || [],
+          risks: report
+            ? report.synthesis.contrarian_risks
+            : copilotResponse?.contrarian_risks || [],
+          actions_90_day: report
+            ? report.synthesis.recommended_90_day_actions
+            : copilotResponse?.recommended_90_day_actions || [],
         },
       });
       window.location.href = `/present/${session.session_id}`;

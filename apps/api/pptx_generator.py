@@ -31,20 +31,61 @@ def _apply_dark_background(slide: Any, prs: Presentation) -> None:
     bg_shape.line.fill.background()
 
 
+def _style_p(p: Any, text: str, size: float, color: RGBColor, *, bold: bool = False) -> None:
+    p.text = text
+    p.font.size = Pt(size)
+    p.font.bold = bold
+    p.font.color.rgb = color
+
+
 def _add_header(slide: Any, title_text: str, subtitle_text: str, accent: RGBColor = ACCENT_CYAN) -> None:
     title_box = slide.shapes.add_textbox(Inches(0.6), Inches(0.35), Inches(12.1), Inches(0.85))
     tf = title_box.text_frame
     tf.word_wrap = True
-    p = tf.paragraphs[0]
-    p.text = title_text
-    p.font.size = Pt(22)
-    p.font.bold = True
-    p.font.color.rgb = TEXT_PRIMARY
+    _style_p(tf.paragraphs[0], title_text, 22, TEXT_PRIMARY, bold=True)
+    _style_p(tf.add_paragraph(), subtitle_text, 11, accent)
 
-    sub = tf.add_paragraph()
-    sub.text = subtitle_text
-    sub.font.size = Pt(11)
-    sub.font.color.rgb = accent
+
+def _build_action_phases(actions_90_day: List[str] | None) -> List[tuple[str, List[str]]]:
+    cleaned = [a.strip() for a in (actions_90_day or []) if a and a.strip()]
+    if not cleaned:
+        return [
+            ("DAYS 1–30: ARCHITECTURE AUDIT & GOVERNANCE GATE", [
+                "Audit active AI pilots against OCC SR 11-7 / EU AI Act Annex IV citation-provenance gates.",
+                "Freeze unauthenticated desktop stdio MCP tools; deploy OAuth 2.1 Streamable HTTP MCP Gateways.",
+                "Consolidate fragmented vector/graph stores onto PostgreSQL 17 (pgvector HNSW + Apache AGE + RLS).",
+            ]),
+            ("DAYS 31–60: DETERMINISTIC PRODUCTION WORKFLOWS", [
+                "Replace free-form multi-agent loops with bounded Temporal DAG state machines and Pydantic verifiers.",
+                "Deploy disaggregated prefill/decode vLLM serving on RDMA/EFA fabric for >32k context workloads.",
+                "Enforce mandatory byte-offset citation locking across legal, clinical, and KYC decision queues.",
+            ]),
+            ("DAYS 61–90: PRODUCTION SCALE & TELEMETRY VERIFICATION", [
+                "Benchmark audited unit-cost reduction (target >45% compute TCO drop and >50% L1/L2 queue compression).",
+                "Establish continuous drift & red-team evaluation harnesses wired directly into CI/CD promotion gates.",
+                "Present Boardroom ROI & compliance attestation readout backed by primary tier-1 telemetry.",
+            ]),
+        ]
+    default_titles = ["PHASE 1: DAYS 1–30", "PHASE 2: DAYS 31–60", "PHASE 3: DAYS 61–90"]
+    buckets: List[List[str]] = [[], [], []]
+    for idx, item in enumerate(cleaned):
+        buckets[min(idx, 2) if len(cleaned) <= 3 else idx % 3].append(item)
+    phases: List[tuple[str, List[str]]] = []
+    for idx, items in enumerate(buckets):
+        if not items:
+            continue
+        title = default_titles[idx]
+        bullets: List[str] = []
+        for item in items:
+            if ":" in item and len(item.split(":", 1)[0]) <= 52:
+                head, tail = item.split(":", 1)
+                if len(items) == 1:
+                    title = head.strip().upper()
+                bullets.append(tail.strip() or item)
+            else:
+                bullets.append(item)
+        phases.append((title, bullets))
+    return phases
 
 
 def build_subgraph_pptx(
@@ -55,12 +96,19 @@ def build_subgraph_pptx(
     nodes: List[Dict[str, Any]],
     edges: List[Dict[str, Any]],
     copilot_synthesis: str | None = None,
+    report_scheme: str | None = None,
+    report_prompt: str | None = None,
+    key_findings: List[str] | None = None,
+    risks: List[str] | None = None,
+    actions_90_day: List[str] | None = None,
+    tenant_label: str = "VECTRA Advisory OS",
 ) -> bytes:
     prs = Presentation()
     prs.slide_width = Inches(13.333)
     prs.slide_height = Inches(7.5)
     blank_layout = prs.slide_layouts[6]
     now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    scheme_tag = f"  |  {report_scheme.replace('_', ' ').upper()}" if report_scheme else ""
 
     # =========================================================================
     # SLIDE 1: Title & Executive Advisory Readout Overview
@@ -68,34 +116,24 @@ def build_subgraph_pptx(
     s1 = prs.slides.add_slide(blank_layout)
     _apply_dark_background(s1, prs)
 
-    badge = s1.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.8), Inches(1.1), Inches(4.6), Inches(0.42))
+    badge = s1.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.8), Inches(1.0), Inches(6.6), Inches(0.42))
     badge.fill.solid()
     badge.fill.fore_color.rgb = BG_CARD
     badge.line.color.rgb = ACCENT_CYAN
-    btf = badge.text_frame
-    btf.paragraphs[0].text = f"VECTRA ADVISORY OS  |  LENS: {variant_lens.upper()}"
-    btf.paragraphs[0].font.size = Pt(10)
-    btf.paragraphs[0].font.bold = True
-    btf.paragraphs[0].font.color.rgb = ACCENT_CYAN
+    _style_p(badge.text_frame.paragraphs[0], f"VECTRA ADVISORY OS  |  LENS: {variant_lens.upper()}{scheme_tag}", 10, ACCENT_CYAN, bold=True)
 
-    tbox = s1.shapes.add_textbox(Inches(0.8), Inches(1.8), Inches(11.6), Inches(2.4))
+    tbox = s1.shapes.add_textbox(Inches(0.8), Inches(1.65), Inches(11.6), Inches(2.55))
     ttf = tbox.text_frame
     ttf.word_wrap = True
-    p1 = ttf.paragraphs[0]
-    p1.text = deck_title
-    p1.font.size = Pt(34)
-    p1.font.bold = True
-    p1.font.color.rgb = TEXT_PRIMARY
-
-    p2 = ttf.add_paragraph()
-    p2.text = (
-        f"Industry Scope: {industry_filter}   •   "
-        f"Canonical Nodes Selected: {len(nodes)}   •   "
-        f"Associative Links: {len(edges)}   •   "
-        f"Generated: {now_str}"
+    _style_p(ttf.paragraphs[0], deck_title, 32, TEXT_PRIMARY, bold=True)
+    _style_p(
+        ttf.add_paragraph(),
+        f"Industry Scope: {industry_filter}   •   Canonical Nodes: {len(nodes)}   •   Associative Links: {len(edges)}   •   Generated: {now_str}",
+        12.5,
+        TEXT_MUTED,
     )
-    p2.font.size = Pt(13)
-    p2.font.color.rgb = TEXT_MUTED
+    if report_prompt:
+        _style_p(ttf.add_paragraph(), f"Report Prompt: {report_prompt[:180]}", 11.5, ACCENT_AMBER, bold=True)
 
     # Summary KPI cards on Slide 1
     total_sources = sum(len(n.get("sources", [])) for n in nodes)
@@ -107,7 +145,7 @@ def build_subgraph_pptx(
     metrics = [
         ("COMPOSITE SIGNAL MEAN", f"{avg_score}", "Weighted Authority + Graph Centrality"),
         ("PRIMARY CITATIONS", f"{total_sources} Verified", f"{sub_sources} [Subscriber Licensed] / {total_sources - sub_sources} [Public]"),
-        ("ADVISORY ARCHITECT", "Erik (VECTRA OS)", "Multi-Tenant RLS Verified Subgraph"),
+        ("TENANT RLS SCOPE", tenant_label[:26], "Multi-Tenant RLS Verified Subgraph"),
     ]
     for idx, (m_label, m_val, m_sub) in enumerate(metrics):
         left = Inches(0.8 + idx * 4.0)
@@ -117,61 +155,51 @@ def build_subgraph_pptx(
         card.line.color.rgb = BORDER_MUTED
         ctf = card.text_frame
         ctf.word_wrap = True
-        cp0 = ctf.paragraphs[0]
-        cp0.text = m_label
-        cp0.font.size = Pt(10)
-        cp0.font.bold = True
-        cp0.font.color.rgb = TEXT_MUTED
-
-        cp1 = ctf.add_paragraph()
-        cp1.text = m_val
-        cp1.font.size = Pt(24)
-        cp1.font.bold = True
-        cp1.font.color.rgb = ACCENT_EMERALD if idx == 0 else ACCENT_CYAN
-
-        cp2 = ctf.add_paragraph()
-        cp2.text = m_sub
-        cp2.font.size = Pt(10)
-        cp2.font.color.rgb = TEXT_PRIMARY
+        _style_p(ctf.paragraphs[0], m_label, 10, TEXT_MUTED, bold=True)
+        _style_p(ctf.add_paragraph(), m_val, 22 if idx < 2 else 17, ACCENT_EMERALD if idx == 0 else ACCENT_CYAN, bold=True)
+        _style_p(ctf.add_paragraph(), m_sub, 10, TEXT_PRIMARY)
 
     # =========================================================================
-    # SLIDE 2: Executive Thesis & Canonical Node Synthesis
+    # SLIDE 2: Executive Thesis & Report Key Findings
     # =========================================================================
     s2 = prs.slides.add_slide(blank_layout)
     _apply_dark_background(s2, prs)
     _add_header(
         s2,
-        "1. EXECUTIVE THESIS & PRODUCTION SIGNAL SYNTHESIS",
-        f"Active Variant Lens: {variant_lens.upper()}  |  Ranked by Real-Time Composite Score",
+        "1. EXECUTIVE THESIS & REPORT KEY FINDINGS",
+        f"Active Variant Lens: {variant_lens.upper()}{scheme_tag}  |  Ranked by Real-Time Composite Score",
     )
 
     body_box = s2.shapes.add_textbox(Inches(0.6), Inches(1.3), Inches(12.1), Inches(5.8))
     btf2 = body_box.text_frame
     btf2.word_wrap = True
+    has_first = False
 
     if copilot_synthesis:
-        p_syn = btf2.paragraphs[0]
-        p_syn.text = f"Subgraph Co-Pilot Executive Synthesis: {copilot_synthesis[:420]}"
-        p_syn.font.size = Pt(12)
-        p_syn.font.bold = True
-        p_syn.font.color.rgb = ACCENT_AMBER
+        _style_p(btf2.paragraphs[0], f"Executive Synthesis: {copilot_synthesis[:460]}", 12, ACCENT_AMBER, bold=True)
+        has_first = True
 
-    for idx, node in enumerate(nodes[:5]):
-        p_node = btf2.add_paragraph() if (idx > 0 or copilot_synthesis) else btf2.paragraphs[0]
-        lens_summary = (
-            node.get("summary_technical")
-            if variant_lens == "cto"
-            else node.get("summary_contrarian")
-            if variant_lens == "contrarian"
-            else node.get("summary_executive")
-        )
-        p_node.text = (
-            f"[{idx + 1}] {node.get('title')} "
-            f"(Composite: {node.get('composite_score')} | Weight: {node.get('consultant_weight')}x | Stage: {node.get('maturity_stage')})\n"
-            f"    {lens_summary}"
-        )
-        p_node.font.size = Pt(11.5)
-        p_node.font.color.rgb = TEXT_PRIMARY
+    cleaned_findings = [f.strip() for f in (key_findings or []) if f and f.strip()]
+    if cleaned_findings:
+        for idx, finding in enumerate(cleaned_findings[:4]):
+            p_item = btf2.add_paragraph() if (has_first or idx > 0) else btf2.paragraphs[0]
+            _style_p(p_item, f"[{idx + 1}] {finding[:260]}", 11.5, TEXT_PRIMARY)
+            has_first = True
+    else:
+        for idx, node in enumerate(nodes[:5]):
+            p_node = btf2.add_paragraph() if (has_first or idx > 0) else btf2.paragraphs[0]
+            lens_summary = (
+                node.get("summary_technical") if variant_lens == "cto"
+                else node.get("summary_contrarian") if variant_lens == "contrarian"
+                else node.get("summary_executive")
+            )
+            _style_p(
+                p_node,
+                f"[{idx + 1}] {node.get('title')} (Composite: {node.get('composite_score')} | Weight: {node.get('consultant_weight')}x | Stage: {node.get('maturity_stage')})\n    {lens_summary}",
+                11.5,
+                TEXT_PRIMARY,
+            )
+            has_first = True
 
     # =========================================================================
     # SLIDE 3: Market Evidence Table with URLs & [Public] vs [Subscriber Licensed]
@@ -268,75 +296,49 @@ def build_subgraph_pptx(
     diff_box = s4.shapes.add_textbox(Inches(0.6), Inches(1.35), Inches(12.1), Inches(5.7))
     dtf = diff_box.text_frame
     dtf.word_wrap = True
+    cleaned_risks = [r.strip() for r in (risks or []) if r and r.strip()]
+    has_s4 = False
+    if cleaned_risks:
+        _style_p(dtf.paragraphs[0], "Report-Specific Risks & Mitigations:", 11, ACCENT_ROSE, bold=True)
+        has_s4 = True
+        for risk_item in cleaned_risks[:3]:
+            _style_p(dtf.add_paragraph(), f"  • {risk_item[:220]}", 10, TEXT_PRIMARY)
 
-    for idx, node in enumerate(nodes[:4]):
-        p = dtf.paragraphs[0] if idx == 0 else dtf.add_paragraph()
-        p.text = (
-            f"■ {node.get('title')}\n"
-            f"   • Vendor Claim: {node.get('claim_vendor')}\n"
-            f"   • Builder Reality / Skeptic Failure Mode: {node.get('summary_contrarian')}\n"
-            f"   • Enterprise Production Proof: {node.get('claim_production')}"
+    for idx, node in enumerate(nodes[: (3 if cleaned_risks else 4)]):
+        p = dtf.add_paragraph() if (has_s4 or idx > 0) else dtf.paragraphs[0]
+        _style_p(
+            p,
+            f"■ {node.get('title')}\n   • Vendor Claim: {node.get('claim_vendor')}\n   • Builder Reality: {node.get('summary_contrarian')}\n   • Production Proof: {node.get('claim_production')}",
+            10 if cleaned_risks else 10.5,
+            TEXT_PRIMARY,
         )
-        p.font.size = Pt(10.5)
-        p.font.color.rgb = TEXT_PRIMARY
+        has_s4 = True
 
     # =========================================================================
-    # SLIDE 5: 90-Day Executive Action Plan & Consultant Field Notes
+    # SLIDE 5: 90-Day Executive Action Plan (Report-Specific or Default Phases)
     # =========================================================================
     s5 = prs.slides.add_slide(blank_layout)
     _apply_dark_background(s5, prs)
     _add_header(
         s5,
         "4. 90-DAY ENTERPRISE ARCHITECTURE & GOVERNANCE ACTION PLAN",
-        "Concrete C-Suite & CTO Execution Milestones Synthesized from VECTRA Advisory Graph",
+        f"Concrete Execution Milestones{scheme_tag}  |  Synthesized from VECTRA Advisory Graph",
     )
 
-    phases = [
-        (
-            "DAYS 1–30: ARCHITECTURE AUDIT & GOVERNANCE GATE",
-            [
-                "Audit active AI pilots against OCC SR 11-7 / EU AI Act Annex IV citation-provenance gates.",
-                "Freeze unauthenticated desktop stdio MCP tools; deploy OAuth 2.1 Streamable HTTP MCP Gateways.",
-                "Consolidate fragmented vector/graph stores onto PostgreSQL 17 (pgvector HNSW + Apache AGE + RLS).",
-            ],
-        ),
-        (
-            "DAYS 31–60: DETERMINISTIC PRODUCTION WORKFLOWS",
-            [
-                "Replace free-form multi-agent loops with bounded Temporal DAG state machines and Pydantic verifiers.",
-                "Deploy disaggregated prefill/decode vLLM serving on RDMA/EFA fabric for >32k context workloads.",
-                "Enforce mandatory byte-offset citation locking across legal, clinical, and KYC decision queues.",
-            ],
-        ),
-        (
-            "DAYS 61–90: PRODUCTION SCALE & TELEMETRY VERIFICATION",
-            [
-                "Benchmark audited unit-cost reduction (target >45% compute TCO drop and >50% L1/L2 queue compression).",
-                "Establish continuous drift & red-team evaluation harnesses wired directly into CI/CD promotion gates.",
-                "Present Boardroom ROI & compliance attestation readout backed by primary tier-1 telemetry.",
-            ],
-        ),
-    ]
-
+    phases = _build_action_phases(actions_90_day)
+    col_count = max(1, len(phases))
+    card_w = (12.1 - 0.2 * (col_count - 1)) / col_count
     for idx, (phase_title, bullets) in enumerate(phases):
-        left = Inches(0.6 + idx * 4.1)
-        card = s5.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, left, Inches(1.45), Inches(3.9), Inches(5.3))
+        left = Inches(0.6 + idx * (card_w + 0.2))
+        card = s5.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, left, Inches(1.45), Inches(card_w), Inches(5.3))
         card.fill.solid()
         card.fill.fore_color.rgb = BG_CARD
         card.line.color.rgb = ACCENT_CYAN if idx == 1 else BORDER_MUTED
         tf = card.text_frame
         tf.word_wrap = True
-        p0 = tf.paragraphs[0]
-        p0.text = phase_title
-        p0.font.size = Pt(11.5)
-        p0.font.bold = True
-        p0.font.color.rgb = ACCENT_CYAN
-
+        _style_p(tf.paragraphs[0], phase_title, 11.5, ACCENT_CYAN, bold=True)
         for b in bullets:
-            pb = tf.add_paragraph()
-            pb.text = f"\n• {b}"
-            pb.font.size = Pt(10.5)
-            pb.font.color.rgb = TEXT_PRIMARY
+            _style_p(tf.add_paragraph(), f"\n• {b}", 10.5, TEXT_PRIMARY)
 
     buf = io.BytesIO()
     prs.save(buf)

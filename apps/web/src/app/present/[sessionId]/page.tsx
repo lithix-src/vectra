@@ -3,6 +3,7 @@
 import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import { ArrowLeft, Download, Lock, Monitor, Radio, ShieldCheck } from "lucide-react";
+import BoardroomReportSummary from "@/components/BoardroomReportSummary";
 import { getErrorMessage, vectraFetch, vectraFetchBlob } from "@/lib/apiClient";
 import { CanonicalNodeItem, PresentationSessionData, VariantLens } from "@/types/vectra";
 
@@ -120,6 +121,11 @@ function BoardroomPresentationContent() {
           variant_lens: activeLens,
           industry_vertical: sessionData.industry_vertical || "All Verticals",
           copilot_synthesis: sessionData.copilot_synthesis || null,
+          report_scheme: sessionData.report_scheme || null,
+          report_prompt: sessionData.report_prompt || null,
+          key_findings: sessionData.key_findings || [],
+          risks: sessionData.risks || [],
+          actions_90_day: sessionData.actions_90_day || [],
         },
       });
       const url = window.URL.createObjectURL(blob);
@@ -214,6 +220,8 @@ function BoardroomPresentationContent() {
           {loadError}
         </div>
       )}
+
+      <BoardroomReportSummary sessionData={sessionData} />
 
       <div className="flex items-center gap-2 overflow-x-auto pb-4 mb-4 border-b border-slate-800/80">
         {nodes.map((n, idx) => (

@@ -57,7 +57,7 @@ async def run_copilot_synthesis_for_tenant(
         for note in mcp_envelope.payload["notes"]
     ]
 
-    fallback_gen, _, ranked_nodes, ranked_citations = build_prompted_report_fallback(
+    fallback_gen, detected_scheme, ranked_nodes, ranked_citations = build_prompted_report_fallback(
         question=req.question,
         variant_lens=req.variant_lens,
         selected_nodes=selected_nodes,
@@ -76,6 +76,7 @@ async def run_copilot_synthesis_for_tenant(
         notes_included=notes_included,
         fallback_generation=fallback_gen,
         mcp_envelope=mcp_envelope,
+        report_scheme=detected_scheme,
     )
     gen: CopilotLLMGeneration = rag_result["generation"]
 
@@ -145,6 +146,11 @@ async def create_presentation_session(
         "variant_lens": req.variant_lens,
         "industry_vertical": req.industry_vertical,
         "copilot_synthesis": req.copilot_synthesis,
+        "report_scheme": req.report_scheme,
+        "report_prompt": req.report_prompt,
+        "key_findings": list(req.key_findings),
+        "risks": list(req.risks),
+        "actions_90_day": list(req.actions_90_day),
         "created_at": datetime.now(timezone.utc).isoformat(),
         "nodes": nodes,
         "edges": edges,
@@ -194,6 +200,12 @@ async def export_pptx_deck(
         nodes=nodes,
         edges=edges,
         copilot_synthesis=req.copilot_synthesis,
+        report_scheme=req.report_scheme,
+        report_prompt=req.report_prompt,
+        key_findings=req.key_findings,
+        risks=req.risks,
+        actions_90_day=req.actions_90_day,
+        tenant_label=f"{ctx.user_id}@{ctx.org_id}",
     )
     filename = f"VECTRA_Executive_Readout_{req.variant_lens.upper()}.pptx"
     return Response(

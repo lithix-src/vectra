@@ -85,26 +85,6 @@ class CopilotQueryRequest(BaseModel):
     industry_vertical: str = "All Verticals"
 
 
-class CreatePresentationSessionRequest(BaseModel):
-    title: str = "VECTRA Boardroom Executive Readout"
-    node_ids: List[str] = Field(default_factory=list)
-    variant_lens: VariantLensLiteral = "c_suite"
-    industry_vertical: str = "All Verticals"
-    copilot_synthesis: str | None = None
-
-
-class ExportPptxRequest(BaseModel):
-    deck_title: str = "VECTRA Boardroom Advisory Readout"
-    node_ids: List[str] = Field(default_factory=list)
-    variant_lens: VariantLensLiteral = "c_suite"
-    industry_vertical: str = "All Verticals"
-    copilot_synthesis: str | None = None
-    report_prompt: str | None = None
-    key_findings: List[str] = Field(default_factory=list)
-    risks: List[str] = Field(default_factory=list)
-    actions_90_day: List[str] = Field(default_factory=list)
-
-
 ReportSchemeLiteral = Literal[
     "executive_brief",
     "claim_comparison",
@@ -113,6 +93,32 @@ ReportSchemeLiteral = Literal[
     "execution_roadmap",
     "custom",
 ]
+
+
+class CreatePresentationSessionRequest(BaseModel):
+    title: str = "VECTRA Boardroom Executive Readout"
+    node_ids: List[str] = Field(default_factory=list)
+    variant_lens: VariantLensLiteral = "c_suite"
+    industry_vertical: str = "All Verticals"
+    copilot_synthesis: str | None = None
+    report_scheme: ReportSchemeLiteral | None = None
+    report_prompt: str | None = None
+    key_findings: List[str] = Field(default_factory=list)
+    risks: List[str] = Field(default_factory=list)
+    actions_90_day: List[str] = Field(default_factory=list)
+
+
+class ExportPptxRequest(BaseModel):
+    deck_title: str = "VECTRA Boardroom Advisory Readout"
+    node_ids: List[str] = Field(default_factory=list)
+    variant_lens: VariantLensLiteral = "c_suite"
+    industry_vertical: str = "All Verticals"
+    copilot_synthesis: str | None = None
+    report_scheme: ReportSchemeLiteral | None = None
+    report_prompt: str | None = None
+    key_findings: List[str] = Field(default_factory=list)
+    risks: List[str] = Field(default_factory=list)
+    actions_90_day: List[str] = Field(default_factory=list)
 
 
 class SaveReportRequest(BaseModel):

@@ -19,7 +19,8 @@
 | File | Primary Export | Responsibility |
 | :--- | :--- | :--- |
 | [`src/app/page.tsx`](./src/app/page.tsx) | `VectraAdvisoryWorkspace` | Declarative composition of header, independently scrolling 2-pane reader + slide-in Agent Brief, workspace hooks, and modals. |
-| [`src/app/present/[sessionId]/page.tsx`](./src/app/present/%5BsessionId%5D/page.tsx) | `BoardroomPresentationPage` | Responsive dual-window `BroadcastChannel` Boardroom Projection & Private Speaker Console (`?role=presenter`) using strict-auth `vectraFetch`/`vectraFetchBlob`. |
+| [`src/app/present/[sessionId]/page.tsx`](./src/app/present/%5BsessionId%5D/page.tsx) | `BoardroomPresentationPage` | Responsive dual-window `BroadcastChannel` Boardroom Projection & Private Speaker Console (`?role=presenter`) rendering Saved Report executive synthesis (`BoardroomReportSummary`) and report-aware `.pptx` export. |
+| [`src/components/BoardroomReportSummary.tsx`](./src/components/BoardroomReportSummary.tsx) | `BoardroomReportSummary` | `#boardroom-report-synthesis`: Renders Saved Report scheme badge, prompt, bottom-line synthesis, key findings, risks, and 90-day actions inside Boardroom Mode. |
 | [`src/lib/apiClient.ts`](./src/lib/apiClient.ts) | `vectraFetch`, `vectraFetchBlob`, `VectraApiError` | Centralized typed API client appending default tenant params (`tenant_user_id`, `tenant_org_id`), optional `Authorization: Bearer` header (`vectra_auth_token`), and structured error reporting. |
 | [`src/lib/contextMatcher.ts`](./src/lib/contextMatcher.ts) | `evaluateNodeContextMatch`, `getNodeAssociations` | Multi-facet context expression matcher (Title, Lens Thesis, Claims, Citations, Notes, Edge Rationales, Verticals) & 1-hop association resolver. |
 | [`src/lib/knowledgeSort.ts`](./src/lib/knowledgeSort.ts) | `getLatestSourceTimestamp`, `formatRelativeFreshness`, `sortKnowledgeNodes` | Pure non-mutating Knowledge Base sorting (`Ranked` by composite score vs. `Latest` by newest citation `published_at`) and relative freshness badge formatting. |
@@ -87,7 +88,7 @@ Gate 5 in [`../../scripts/review_gates.py`](../../scripts/review_gates.py) verif
 
 ## 5. Boardroom Mode & Dual-Window `BroadcastChannel` Sync
 
-Launching `#launch-boardroom-mode-btn` opens `/present/[sessionId]`, where **Open Private Speaker Window** (`?role=presenter`) synchronizes slides (`ArrowLeft`/`ArrowRight`) and Variant Lenses instantaneously over `BroadcastChannel("vectra_boardroom_sync")` while keeping `user_private` consultant notes isolated from the client projection window.
+Launching `#launch-boardroom-mode-btn` (or `Present` inside a Saved Report) opens `/present/[sessionId]`, rendering [`BoardroomReportSummary`](./src/components/BoardroomReportSummary.tsx) (`#boardroom-report-synthesis`) when report synthesis is attached. **Speaker Window** (`?role=presenter`) synchronizes slides (`ArrowLeft`/`ArrowRight`) and Variant Lenses instantaneously over `BroadcastChannel("vectra_boardroom_sync")` while keeping `user_private` consultant notes isolated from the client projection window.
 
 ---
 

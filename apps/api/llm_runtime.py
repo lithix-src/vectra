@@ -210,10 +210,12 @@ async def generate_local_rag_synthesis(
     notes_included: List[str],
     fallback_generation: CopilotLLMGeneration,
     mcp_envelope: Any = None,
+    report_scheme: str | None = None,
     config: LocalLLMConfig | None = None,
 ) -> Dict[str, Any]:
     """Execute grammar-constrained Subgraph RAG synthesis against local Ollama / LiteLLM / vLLM / llama.cpp."""
     from mcp_gateway import verify_mcp_envelope
+    from report_synthesis import build_rag_synthesis_prompts
 
     verify_mcp_envelope(mcp_envelope)
     cfg = config or get_active_llm_config()
@@ -241,41 +243,15 @@ async def generate_local_rag_synthesis(
         if isinstance(note, dict) and note.get("consultant_note")
     ]
 
-    nodes_context = "\n".join(
-        f"- [{n['id']}] {n['title']} (Composite Score: {n['composite_score']}, ROI: {n['verified_roi_score']})\n"
-        f"  Executive: {n['summary_executive']}\n"
-        f"  Technical: {n['summary_technical']}\n"
-        f"  Contrarian: {n['summary_contrarian']}\n"
-        f"  Builder Reality: {n['claim_builder']} | Production Proof: {n['claim_production']}"
-        for n in eff_nodes
-    )
-    edges_context = "\n".join(
-        f"- {e['source_node_id']} --[{e['relation_type']} (w={e['weight']})]--> {e['target_node_id']}"
-        for e in eff_edges
-    )
-    citations_context = "\n".join(
-        f"- [{c['provenance_license'].upper()}] {c['source_name']} ({c['direct_url']}): \"{c['exact_quote']}\""
-        for c in eff_citations[:12]
-    )
-    notes_context = "\n".join(f"- {note}" for note in eff_notes) or "None provided."
-
-    system_prompt = (
-        "You are VECTRA Subgraph Co-Pilot, a local-only enterprise AI advisory strategist. "
-        "Synthesize strictly from the provided canonical nodes, edges, primary citations, and field notes. "
-        "Write clear, scannable plain English (never output raw node IDs or dense wall-of-text paragraphs): "
-        "1) executive_answer: 2-3 concise sentences directly answering the question with concrete ROI/latency metrics; "
-        "2) architectural_implications: 3-4 specific findings, each starting with the real canonical node name followed by a colon and the takeaway; "
-        "3) contrarian_risks: 2-3 concrete engineering or regulatory failure modes and how to mitigate each; "
-        "4) recommended_90_day_actions: 3 phased execution steps starting with Days 1-30:, Days 31-60:, and Days 61-90:. "
-        "Respond ONLY with valid JSON matching the required schema."
-    )
-    user_prompt = (
-        f"Active Variant Lens: {variant_lens} ({lens_label})\n"
-        f"Advisory Question: {question}\n\n"
-        f"=== LASSOED CANONICAL NODES ({len(selected_nodes)}) ===\n{nodes_context}\n\n"
-        f"=== INCIDENT ASSOCIATIVE EDGES ({len(selected_edges)}) ===\n{edges_context}\n\n"
-        f"=== VERIFIED PRIMARY CITATIONS ({len(citations_summary)}) ===\n{citations_context}\n\n"
-        f"=== PRIVATE CONSULTANT FIELD NOTES ===\n{notes_context}\n"
+    system_prompt, user_prompt = build_rag_synthesis_prompts(
+        question=question,
+        variant_lens=variant_lens,
+        lens_label=lens_label,
+        report_scheme=report_scheme,
+        eff_nodes=eff_nodes,
+        eff_edges=eff_edges,
+        eff_citations=eff_citations,
+        eff_notes=eff_notes,
     )
 
     try:

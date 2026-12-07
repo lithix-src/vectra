@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, List, Literal, Tuple
 
-from llm_runtime import CopilotLLMGeneration
+from llm_policy import CopilotLLMGeneration
 
 ReportSchemeLiteral = Literal[
     "executive_brief",
@@ -43,6 +43,72 @@ SCHEME_LABELS: Dict[str, str] = {
     "execution_roadmap": "90-Day Roadmap",
     "custom": "Custom Report",
 }
+
+SCHEME_PROMPT_GUIDANCE: Dict[str, str] = {
+    "executive_brief": "Frame the executive_answer as a board-level strategic brief highlighting ROI, capital allocation, and verified production proof.",
+    "claim_comparison": "Frame the executive_answer as a Claim-vs.-Reality assessment contrasting vendor hype against independent builder failure modes and audited production proof.",
+    "governance_audit": "Frame the executive_answer as a Governance & Risk audit mapping regulatory exposure (EU AI Act Annex IV, OCC SR 11-7, NIST AI 600-1) and zero-trust MCP/RLS controls.",
+    "architecture_tco": "Frame the executive_answer as an Architecture & TCO synthesis focused on p99 latency, TTFT, KV-cache serving topology, PostgreSQL 17 consolidation, and compute unit economics.",
+    "execution_roadmap": "Frame the executive_answer as a sequenced 90-Day Execution Plan with clear ownership gates, pilot scope, and measurable rollout milestones.",
+    "custom": "Tailor the synthesis directly to the exact advisory prompt using verified primary telemetry.",
+}
+
+
+def build_rag_synthesis_prompts(
+    *,
+    question: str,
+    variant_lens: str,
+    lens_label: str,
+    report_scheme: str | None,
+    eff_nodes: List[Dict[str, Any]],
+    eff_edges: List[Dict[str, Any]],
+    eff_citations: List[Dict[str, Any]],
+    eff_notes: List[str],
+) -> Tuple[str, str]:
+    """Assemble scheme-aware system & user prompts strictly from verified MCP envelope payloads."""
+    scheme_key = report_scheme if report_scheme in SCHEME_PROMPT_GUIDANCE else detect_report_scheme(question)
+    scheme_label = SCHEME_LABELS.get(scheme_key, "Executive Brief")
+    scheme_directive = SCHEME_PROMPT_GUIDANCE.get(scheme_key, SCHEME_PROMPT_GUIDANCE["executive_brief"])
+
+    nodes_context = "\n".join(
+        f"- [{n['id']}] {n['title']} (Composite Score: {n['composite_score']}, ROI: {n['verified_roi_score']})\n"
+        f"  Executive: {n['summary_executive']}\n"
+        f"  Technical: {n['summary_technical']}\n"
+        f"  Contrarian: {n['summary_contrarian']}\n"
+        f"  Builder Reality: {n['claim_builder']} | Production Proof: {n['claim_production']}"
+        for n in eff_nodes
+    )
+    edges_context = "\n".join(
+        f"- {e['source_node_id']} --[{e['relation_type']} (w={e['weight']})]--> {e['target_node_id']}"
+        for e in eff_edges
+    )
+    citations_context = "\n".join(
+        f"- [{c['provenance_license'].upper()}] {c['source_name']} ({c['direct_url']}): \"{c['exact_quote']}\""
+        for c in eff_citations[:12]
+    )
+    notes_context = "\n".join(f"- {note}" for note in eff_notes) or "None provided."
+
+    system_prompt = (
+        "You are VECTRA Subgraph Co-Pilot, a local-only enterprise AI advisory strategist. "
+        "Synthesize strictly from the provided canonical nodes, edges, primary citations, and field notes. "
+        f"Reporting Scheme: {scheme_label} ({scheme_key}). {scheme_directive} "
+        "Write clear, scannable plain English (never output raw node IDs or dense wall-of-text paragraphs): "
+        "1) executive_answer: 2-3 concise sentences directly answering the prompt under the requested scheme with concrete ROI/latency/compliance metrics; "
+        "2) architectural_implications: 3-4 specific findings, each starting with the real canonical node name followed by a colon and the takeaway; "
+        "3) contrarian_risks: 2-3 concrete engineering or regulatory failure modes and how to mitigate each; "
+        "4) recommended_90_day_actions: 3 phased execution steps starting with Days 1-30:, Days 31-60:, and Days 61-90:. "
+        "Respond ONLY with valid JSON matching the required schema."
+    )
+    user_prompt = (
+        f"Reporting Scheme: {scheme_label} ({scheme_key})\n"
+        f"Active Variant Lens: {variant_lens} ({lens_label})\n"
+        f"Advisory Question: {question}\n\n"
+        f"=== LASSOED CANONICAL NODES ({len(eff_nodes)}) ===\n{nodes_context}\n\n"
+        f"=== INCIDENT ASSOCIATIVE EDGES ({len(eff_edges)}) ===\n{edges_context}\n\n"
+        f"=== VERIFIED PRIMARY CITATIONS ({len(eff_citations)}) ===\n{citations_context}\n\n"
+        f"=== PRIVATE CONSULTANT FIELD NOTES ===\n{notes_context}\n"
+    )
+    return system_prompt, user_prompt
 
 
 def detect_report_scheme(question: str, explicit_scheme: str | None = None) -> ReportSchemeLiteral:
@@ -233,7 +299,9 @@ def build_prompted_report_fallback(
 __all__ = [
     "ReportSchemeLiteral",
     "SCHEME_LABELS",
+    "SCHEME_PROMPT_GUIDANCE",
     "build_prompted_report_fallback",
+    "build_rag_synthesis_prompts",
     "detect_report_scheme",
     "rank_citations_for_prompt",
     "rank_nodes_for_prompt",

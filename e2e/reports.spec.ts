@@ -110,15 +110,42 @@ test.describe("VECTRA Saveable Prompted Reports E2E", () => {
     });
     await expect(page.locator("#saved-report-synthesis-section")).not.toHaveText(archSynthesisText);
 
-    // 5. Export Report-specific Memo (.md) -> verify HTTP 200
+    // 5. Export Report-specific Memo (.md) & Slides (.pptx) -> verify content & headers
     const [memoRes] = await Promise.all([
       page.waitForResponse((r) => r.url().includes("/api/export/brief"), { timeout: 15_000 }),
       page.locator("#report-export-memo-btn").click(),
     ]);
     expect(memoRes.status()).toBe(200);
+    const memoBody = await memoRes.text();
+    expect(memoBody).toContain(archTitle);
+    expect(memoBody).toContain("Report-Specific Key Findings");
 
-    // 6. Delete both test reports so live state stays clean
-    await page.locator("#delete-active-saved-report-btn").click();
+    const [pptxRes] = await Promise.all([
+      page.waitForResponse((r) => r.url().includes("/api/export/pptx"), { timeout: 15_000 }),
+      page.locator("#report-export-pptx-btn").click(),
+    ]);
+    expect(pptxRes.status()).toBe(200);
+    expect(pptxRes.headers()["content-type"] || "").toContain("presentationml.presentation");
+    expect((await pptxRes.body()).byteLength).toBeGreaterThan(10_000);
+
+    // 6. Launch Boardroom Mode from Saved Report -> verify report synthesis renders in /present/[sessionId]
+    const regenSynthesisText =
+      ((await page.locator("#saved-report-synthesis-section p").first().textContent()) || "").trim();
+    await page.locator("#report-present-btn").click();
+    await page.waitForURL(/\/present\/boardroom-/, { timeout: 15_000 });
+    await expect(page.locator("#boardroom-report-synthesis")).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator("#boardroom-report-synthesis")).toContainText("Claim vs. Reality");
+    if (regenSynthesisText.length > 20) {
+      await expect(page.locator("#boardroom-synthesis-text")).toContainText(
+        regenSynthesisText.slice(0, 40)
+      );
+    }
+
+    // 7. Return to workspace and delete both test reports so live state stays clean
+    await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
+    await expect(page.locator('[id^="snap-node-card-"]')).toHaveCount(9, { timeout: 15_000 });
+    await page.locator("#library-mode-reports-btn").click();
+    await archCard.locator('[id^="delete-saved-report-"]').click();
     await expect(archCard).toHaveCount(0, { timeout: 10_000 });
     await govCard.locator('[id^="delete-saved-report-"]').click();
     await expect(govCard).toHaveCount(0, { timeout: 10_000 });

@@ -202,6 +202,11 @@ export interface PresentationSessionData {
   variant_lens: VariantLens;
   industry_vertical: string;
   copilot_synthesis: string | null;
+  report_scheme?: ReportScheme | null;
+  report_prompt?: string | null;
+  key_findings?: string[];
+  risks?: string[];
+  actions_90_day?: string[];
   created_at: string;
   nodes: CanonicalNodeItem[];
   edges: AssociativeEdgeItem[];
