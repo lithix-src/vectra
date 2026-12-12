@@ -18,7 +18,8 @@
 
 | File | Primary Symbols | Responsibility |
 | :--- | :--- | :--- |
-| [`main.py`](./main.py) | `app`, core `/api/graph`, `/api/llm/*`, `/api/mcp/*` routes | FastAPI app entrypoint, strict CORS wiring, router composition, and backward-compatible re-exports. |
+| [`main.py`](./main.py) | `app`, core `/api/graph`, `/api/nodes`, `/api/edges` routes | FastAPI app entrypoint, strict CORS wiring, router composition, and backward-compatible re-exports. |
+| [`routes_llm_mcp.py`](./routes_llm_mcp.py) | `router`, `/api/llm/*`, `/api/mcp/*` routes | Sovereign Local LLM status/config/embed endpoints and Zero-Trust MCP Gateway status/policy/server/JSON-RPC routes. |
 | [`auth.py`](./auth.py) | `create_tenant_token`, `verify_tenant_token`, `resolve_tenant_context`, `get_allowed_cors_origins`, `POST /api/auth/token` | HMAC-SHA256 signed tenant Bearer auth (`VECTRA_AUTH_MODE=dev\|strict`), secret-gated token issuance, and `VECTRA_ALLOWED_ORIGINS` CORS policy. |
 | [`state_store.py`](./state_store.py) | `VectraStateStore`, `get_state_store`, `reset_state_store` | Hybrid Redis (`REDIS_URL`) + compact JSON (`packages/db/.vectra_runtime_state.json`) runtime state store with in-memory cache and atomic writes. |
 | [`schemas.py`](./schemas.py) | `CopilotQueryRequest`, `CopilotStructuredResponse`, `CollectorScheduleUpdateRequest`, `CustomSignalIngestRequest` | Pydantic v2 request/response schemas and vertical/lens literals. |
@@ -29,7 +30,8 @@
 | [`mcp_jsonrpc.py`](./mcp_jsonrpc.py) | `dispatch_mcp_jsonrpc` | JSON-RPC 2.0 protocol handler (`initialize`, `tools/list`, `tools/call`, `resources/list`, `resources/read`, `prompts/list`). |
 | [`mcp_gateway.py`](./mcp_gateway.py) | `MCPZeroTrustGateway` | Policy-enforced MCP broker blocking `stdio_unproxied`, `FORBIDDEN_MCP_TARGETS`, and unmediated DB access with persistent audit log. |
 | [`mcp_tools.py`](./mcp_tools.py) | `mcp_gateway` + 9 `_mcp_tool_*` handlers | Binds RLS-scoped graph, citation, note, Cypher, embedding, collector, and manifest handlers. |
-| [`routes_ingest_auth.py`](./routes_ingest_auth.py) | `router`, collector, integration, PKCE & webhook routes | KMS Vault metadata, per-tenant HKDF credential rotation, live/simulated X OAuth 2.0 PKCE (`X_CLIENT_ID`, `X_CLIENT_SECRET`, `X_REDIRECT_URI`), dynamic `intel+<user>@` newsletter webhook, custom signal ingest & collector schedules. |
+| [`routes_ingest_auth.py`](./routes_ingest_auth.py) | `router`, integration, PKCE & webhook routes | KMS Vault metadata, per-tenant HKDF credential rotation, live/simulated X OAuth 2.0 PKCE (`X_CLIENT_ID`, `X_CLIENT_SECRET`, `X_REDIRECT_URI`), and dynamic `intel+<user>@` newsletter webhook. |
+| [`routes_collectors.py`](./routes_collectors.py) | `router`, collector pack & custom signal ingest routes | Curated/live collector pack schedules (`/api/collectors/*`) and custom field signal clustering (`/api/signals/ingest`). |
 | [`routes_search.py`](./routes_search.py) | `router`, `search_knowledge_base`, `get_knowledge_timeline` | RLS-scoped hybrid semantic (`1536-d` cosine + lexical) Knowledge Base search and chronological (`published_at` DESC) citation timeline. |
 | [`model_ecosystem.py`](./model_ecosystem.py) | `DEFAULT_MODEL_ECOSYSTEM`, `get_model_ecosystem`, `resolve_model_context_profiles`, `refresh_model_ecosystem_feeds` | Curated, tenant-configurable, keyless-refreshable Popular Business Models (GPT, Claude, Gemini) & Top 3 OSS Models (#1 Qwen, #2 DeepSeek, #3 Llama) contextualization registry. |
 | [`routes_models.py`](./routes_models.py) | `router`, `get_model_ecosystem_endpoint`, `update_model_ecosystem_endpoint`, `refresh_model_ecosystem_endpoint` | Model Ecosystem API (`GET/PUT /api/models/ecosystem`, `POST /api/models/ecosystem/refresh`) scoped by tenant RLS/auth. |

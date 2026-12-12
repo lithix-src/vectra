@@ -2,7 +2,8 @@
 
 import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
-import { ArrowLeft, Download, Lock, Monitor, Radio, ShieldCheck } from "lucide-react";
+import { Lock, ShieldCheck } from "lucide-react";
+import BoardroomHeaderBar, { BOARDROOM_LENS_LABELS } from "@/components/BoardroomHeaderBar";
 import BoardroomReportSummary from "@/components/BoardroomReportSummary";
 import { getErrorMessage, vectraFetch, vectraFetchBlob } from "@/lib/apiClient";
 import { CanonicalNodeItem, PresentationSessionData, VariantLens } from "@/types/vectra";
@@ -12,12 +13,6 @@ interface BoardroomSyncMessage {
   slideIdx?: number;
   lens?: VariantLens;
 }
-
-const LENS_LABELS: Record<VariantLens, string> = {
-  c_suite: "Executive",
-  cto: "Architect",
-  contrarian: "Skeptic",
-};
 
 function BoardroomPresentationContent() {
   const params = useParams<{ sessionId: string }>();
@@ -146,72 +141,16 @@ function BoardroomPresentationContent() {
 
   return (
     <div className="min-h-screen bg-[#090D14] text-slate-100 flex flex-col p-4 sm:p-6">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4 mb-5">
-        <div className="flex flex-wrap items-center gap-3 min-w-0">
-          <a
-            href="/"
-            className="px-2.5 py-1.5 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-medium text-slate-300 flex items-center gap-1.5 shrink-0"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" /> Back to Library
-          </a>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-[11px] uppercase px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-500/40">
-                {isPresenterWindow
-                  ? "SPEAKER CONSOLE (PRIVATE NOTES)"
-                  : "BOARDROOM PROJECTION VIEW"}
-              </span>
-              <span className="text-[11px] px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 flex items-center gap-1">
-                <Radio className="w-3 h-3" /> Live Sync (← / →)
-              </span>
-            </div>
-            <h1 className="text-lg sm:text-xl font-semibold text-slate-100 mt-1 truncate">
-              {sessionData?.title || "VECTRA Executive Boardroom Readout"}
-            </h1>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <div className="flex bg-[#101722] p-0.5 rounded-lg border border-slate-800">
-            {(["c_suite", "cto", "contrarian"] as VariantLens[]).map((lens) => (
-              <button
-                key={lens}
-                id={`boardroom-lens-${lens}`}
-                type="button"
-                onClick={() => handleSelectLens(lens)}
-                className={`px-2.5 py-1 rounded-md text-xs font-medium transition ${
-                  activeLens === lens
-                    ? "bg-sky-500 text-slate-950 font-semibold"
-                    : "text-slate-400 hover:text-slate-200"
-                }`}
-              >
-                {LENS_LABELS[lens]}
-              </button>
-            ))}
-          </div>
-
-          {!isPresenterWindow && (
-            <button
-              id="open-dual-window-presenter-btn"
-              type="button"
-              onClick={openDualWindowPresenterConsole}
-              className="px-3 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-medium text-amber-300 flex items-center gap-1.5"
-            >
-              <Monitor className="w-3.5 h-3.5" /> Speaker Window
-            </button>
-          )}
-
-          <button
-            id="boardroom-download-pptx-btn"
-            type="button"
-            disabled={exporting || !sessionData}
-            onClick={handleExportPptx}
-            className="px-3 py-1.5 rounded-md bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-semibold text-xs flex items-center gap-1.5"
-          >
-            <Download className="w-3.5 h-3.5" /> {exporting ? "Exporting..." : "Slides (.pptx)"}
-          </button>
-        </div>
-      </header>
+      <BoardroomHeaderBar
+        title={sessionData?.title}
+        isPresenterWindow={isPresenterWindow}
+        activeLens={activeLens}
+        exporting={exporting}
+        hasSessionData={Boolean(sessionData)}
+        onSelectLens={handleSelectLens}
+        onOpenPresenterWindow={openDualWindowPresenterConsole}
+        onExportPptx={handleExportPptx}
+      />
 
       {loadError && (
         <div
@@ -263,7 +202,7 @@ function BoardroomPresentationContent() {
 
             <div className="p-4 rounded-lg bg-[#090D14] border border-slate-800">
               <div className="text-xs font-semibold text-sky-400 mb-2">
-                {LENS_LABELS[activeLens]} Readout
+                {BOARDROOM_LENS_LABELS[activeLens]} Readout
               </div>
               <p className="text-[15px] text-slate-100 leading-relaxed">
                 {activeLens === "cto"

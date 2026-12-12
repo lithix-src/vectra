@@ -87,11 +87,11 @@ run = "uv run python scripts/vectra_cli.py worker"
 # -----------------------------------------------------------------------------
 
 [tasks."lint:web"]
-description = "Run strict TypeScript check (tsc --noEmit) on @vectra/web"
+description = "Run strict TypeScript check (tsc --noEmit --noUnusedLocals) on @vectra/web"
 depends = ["setup:web"]
 dir = "apps/web"
 sources = ["src/**/*", "tsconfig.json"]
-run = "pnpm exec tsc --noEmit"
+run = "pnpm exec tsc --noEmit --noUnusedLocals"
 
 [tasks.verify]
 description = "Run 14-stage end-to-end functional, RLS, KMS, Local LLM & MCP verification"
@@ -134,8 +134,12 @@ depends = ["bootstrap"]
 run = "uv run python scripts/vectra_cli.py review"
 
 [tasks.check]
-description = "Full verification DAG (6-Gate review + pytest suite)"
-depends = ["review", "test"]
+description = "Full verification DAG (6-Gate review, 14-stage E2E & test suite)"
+depends = ["review"]
+
+[tasks.doctor]
+description = "Diagnose local toolchain, .env, DB config, LOC budgets, and optional Ollama/Docker status"
+run = "uv run python scripts/vectra_cli.py doctor"
 
 # -----------------------------------------------------------------------------
 # 4. Containers, Cleanup & Graph Inspection

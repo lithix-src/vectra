@@ -18,7 +18,8 @@
 | File | Key Symbols | Responsibility |
 | :--- | :--- | :--- |
 | [`worker.py`](./worker.py) | `MultiTierIngestionWorkflow`, `ScheduledCollectorWorkflow`, `register_temporal_schedules`, `refresh_x_oauth2_tokens_activity`, `cluster_and_attach_source_activity`, `collect_public_enterprise_feeds_activity`, `run_collector_pack_activity` | Temporal worker fleet (`vectra-intelligence-queue`), worker-only `AES-256-GCM` KMS decryption, live local-embedding clustering, and durable schedule registration. |
-| [`tasks.py`](./tasks.py) | `CURATED_COLLECTOR_PACKS`, `_strip_html`, `parse_rss_or_atom_xml`, `run_collector_pack`, `get_collector_schedule_status`, `configure_collector_schedule` | Curated + live HTTP RSS 2.0 / Atom / SEC EDGAR feed parser (`SEC_EDGAR_USER_AGENT`) with HTML/entity sanitization (`_strip_html`) and persistent worker polling registry. |
+| [`tasks.py`](./tasks.py) | `_strip_html`, `parse_rss_or_atom_xml`, `run_collector_pack`, `get_collector_schedule_status`, `configure_collector_schedule` | Live HTTP RSS 2.0 / Atom / SEC EDGAR feed parser (`SEC_EDGAR_USER_AGENT`), HTML/entity sanitization (`_strip_html`), and persistent worker polling registry. |
+| [`collector_packs.py`](./collector_packs.py) | `CURATED_COLLECTOR_PACKS`, `SEC_EDGAR_USER_AGENT` | Curated & keyless public feed definitions (`f500_ai_capex`, `sec_edgar_8k`, `nist_eu_ai_act`, `model_ecosystem_benchmarks`). |
 
 - **Strict KMS Decryption Boundary**: `user_integrations` credentials sealed by [`KMSEnvelopeVault`](../../packages/db/vectra_db/vault.py) are decrypted **only** inside worker memory (`decrypt_in_worker_memory()`).
 - **Dual Execution Mode**: Both `MultiTierIngestionWorkflow.run()` and `ScheduledCollectorWorkflow.run()` use `workflow.execute_activity(...)` inside a live Temporal server sandbox and fall back cleanly to direct async execution in containerless runs.

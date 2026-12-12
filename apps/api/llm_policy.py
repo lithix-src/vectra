@@ -6,6 +6,7 @@ ensuring `[Subscriber Licensed]` citations and `user_private` consultant notes n
 from __future__ import annotations
 
 import ipaddress
+import json
 import math
 import os
 import re
@@ -260,3 +261,51 @@ def project_vector_to_1536(raw_vec: List[float], target_dim: int = EMBEDDING_DIM
 
     norm = math.sqrt(sum(v * v for v in out)) or 1.0
     return [round(v / norm, 6) for v in out]
+
+
+PREFERRED_OLLAMA_CHAT_MODELS = (
+    "qwen2.5:14b-instruct",
+    "llama3.1:8b",
+    "qwen2.5-coder:7b-instruct",
+    "qwen2.5-coder:14b",
+    "llama3.2:3b",
+    "qwen3:8b",
+    "qwen3:14b",
+)
+
+
+def pick_installed_ollama_chat_model(requested: str, installed: List[str]) -> str:
+    """Return `requested` if installed in Ollama, else select the fastest capable installed chat model."""
+    if not installed or requested in installed:
+        return requested
+    chat_candidates = [
+        m for m in installed if not any(tok in m.lower() for tok in ("embed", "nomic", "bge", "mxbai"))
+    ]
+    if not chat_candidates:
+        return requested
+    for pref in PREFERRED_OLLAMA_CHAT_MODELS:
+        for cand in chat_candidates:
+            if cand == pref or cand.startswith(pref):
+                return cand
+    return chat_candidates[0]
+
+
+def parse_openai_compat_generation(body: Dict[str, Any]) -> CopilotLLMGeneration | None:
+    """Extract and validate a structured `CopilotLLMGeneration` from an OpenAI-compat chat payload."""
+    choices = body.get("choices") or []
+    content_str = choices[0].get("message", {}).get("content", "") if choices else ""
+    if not isinstance(content_str, str) or not content_str.strip():
+        return None
+    cleaned = content_str.strip()
+    if cleaned.startswith("```"):
+        cleaned = cleaned.strip("`").removeprefix("json").strip()
+    return CopilotLLMGeneration.model_validate(json.loads(cleaned))
+
+
+__all__ = [
+    "CommercialModelPolicyError", "CopilotLLMGeneration", "FORBIDDEN_COMMERCIAL_HOSTS",
+    "FORBIDDEN_COMMERCIAL_MODEL_PREFIXES", "LocalLLMConfig", "LocalProviderType",
+    "PREFERRED_OLLAMA_CHAT_MODELS", "PROVIDER_DEFAULTS", "SovereignPolicyViolationError",
+    "get_active_llm_config", "parse_openai_compat_generation", "pick_installed_ollama_chat_model",
+    "project_vector_to_1536", "set_active_llm_config", "validate_sovereign_local_policy",
+]

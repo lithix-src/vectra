@@ -4,6 +4,13 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Any, Dict, List
 
+_GLOBAL_SCOPE: Dict[str, str] = {"visibility": "global", "owner_org_id": "global", "owner_user_id": "system"}
+_ERIK_SCOPE: Dict[str, str] = {
+    "visibility": "user_private",
+    "owner_org_id": "vectra-advisory",
+    "owner_user_id": "erik",
+}
+
 CORE_NODES_SEED: List[Dict[str, Any]] = [
     {
         "id": "node-jpm-agentic-kyc",
@@ -15,9 +22,7 @@ CORE_NODES_SEED: List[Dict[str, Any]] = [
         "consultant_weight": 1.6,
         "adoption_velocity": 88.0,
         "verified_roi_score": 91.0,
-        "visibility": "global",
-        "owner_org_id": "global",
-        "owner_user_id": "system",
+        **_GLOBAL_SCOPE,
         "summary_executive": (
             "While Stanford AI Index reports 88% organizational AI adoption and McKinsey finds only 37–39% attribute "
             "measurable EBIT impact (6–7% deriving >5% EBIT), Financial Services leads at ~78% executive ROI "
@@ -34,9 +39,7 @@ CORE_NODES_SEED: List[Dict[str, Any]] = [
             "6–7% of enterprises achieve >5% EBIT impact, and unconstrained multi-agent loops fail OCC/FINRA "
             "examination due to model drift, vendor concentration, and non-deterministic tool invocations."
         ),
-        "claim_vendor": (
-            '"Autonomous AI compliance agents eliminate 95% of AML analysts out-of-the-box with zero schema tuning."'
-        ),
+        "claim_vendor": '"Autonomous AI compliance agents eliminate 95% of AML analysts out-of-the-box with zero schema tuning."',
         "claim_builder": (
             '"Unbounded agent swarms fail latency and audit gates on nested ownership filings; deterministic '
             'state-machine workflows, strict schema masks, and human escalation thresholds are mandatory."'
@@ -56,9 +59,7 @@ CORE_NODES_SEED: List[Dict[str, Any]] = [
         "consultant_weight": 1.8,
         "adoption_velocity": 92.0,
         "verified_roi_score": 90.0,
-        "visibility": "global",
-        "owner_org_id": "global",
-        "owner_user_id": "system",
+        **_GLOBAL_SCOPE,
         "summary_executive": (
             "Production LLM serving on H100/H200 and Blackwell GB200/GB300 NVL72 clusters has moved past colocated "
             "GPUs to disaggregated prefill/decode orchestrated by NVIDIA Dynamo, SGLang (RadixAttention), and "
@@ -94,9 +95,7 @@ CORE_NODES_SEED: List[Dict[str, Any]] = [
         "consultant_weight": 1.5,
         "adoption_velocity": 91.0,
         "verified_roi_score": 79.0,
-        "visibility": "global",
-        "owner_org_id": "global",
-        "owner_user_id": "system",
+        **_GLOBAL_SCOPE,
         "summary_executive": (
             "Model Context Protocol (MCP) has standardized agent-to-tool integration across enterprise IdPs "
             "(Microsoft, Okta, Anthropic) via OAuth 2.1, Enterprise-Managed Authorization (EMA), and Linux Foundation "
@@ -127,19 +126,15 @@ CORE_NODES_SEED: List[Dict[str, Any]] = [
         "slug": "eu-ai-act-nist-sr11-7-governance",
         "title": "EU AI Act High-Risk & GPAI Enforcement + OCC SR 11-7 Harmonization",
         "industry_verticals": [
-            "Financial Services",
-            "Healthcare & Life Sciences",
-            "Legal/Professional Services",
-            "Cross-Industry Horizontal",
+            "Financial Services", "Healthcare & Life Sciences",
+            "Legal/Professional Services", "Cross-Industry Horizontal",
         ],
         "maturity_stage": "production_scale",
         "base_signal_score": 85.0,
         "consultant_weight": 1.4,
         "adoption_velocity": 82.0,
         "verified_roi_score": 72.0,
-        "visibility": "global",
-        "owner_org_id": "global",
-        "owner_user_id": "system",
+        **_GLOBAL_SCOPE,
         "summary_executive": (
             "The August 2, 2026 EU AI Act (Reg. 2024/1689) milestone activated EU AI Office & national enforcement "
             "powers, Article 50 transparency rules, and penalties up to €15M–€35M (3–7% global turnover), converging "
@@ -175,9 +170,7 @@ CORE_NODES_SEED: List[Dict[str, Any]] = [
         "consultant_weight": 1.3,
         "adoption_velocity": 88.0,
         "verified_roi_score": 89.0,
-        "visibility": "global",
-        "owner_org_id": "global",
-        "owner_user_id": "system",
+        **_GLOBAL_SCOPE,
         "summary_executive": (
             "Ambient clinical AI has become the fastest-adopted technology in healthcare: Kaiser Permanente deployed "
             "Abridge across 40 hospitals and 600+ offices (*NEJM AI* validated across 1,000+ clinicians), while Mayo "
@@ -222,9 +215,7 @@ def get_core_sources_seed(now: datetime) -> List[Dict[str, Any]]:
                 "JPMorgan Chase's thousands of production AI use cases and Stripe Radar."
             ),
             "provenance_license": "public",
-            "visibility": "global",
-            "owner_org_id": "global",
-            "owner_user_id": "system",
+            **_GLOBAL_SCOPE,
             "published_at": now - timedelta(days=2),
         },
         {
@@ -240,9 +231,7 @@ def get_core_sources_seed(now: datetime) -> List[Dict[str, Any]]:
                 "deterministic Temporal state machines, strict schema outputs, and SR 11-7 audit trails."
             ),
             "provenance_license": "subscriber_licensed",
-            "visibility": "user_private",
-            "owner_org_id": "vectra-advisory",
-            "owner_user_id": "erik",
+            **_ERIK_SCOPE,
             "published_at": now - timedelta(days=1),
         },
         {
@@ -258,9 +247,7 @@ def get_core_sources_seed(now: datetime) -> List[Dict[str, Any]]:
                 "80%+ fewer SLA violations, and 30–40% TCO reduction on Hopper/Blackwell clusters."
             ),
             "provenance_license": "public",
-            "visibility": "global",
-            "owner_org_id": "global",
-            "owner_user_id": "system",
+            **_GLOBAL_SCOPE,
             "published_at": now - timedelta(hours=18),
         },
         {
@@ -276,9 +263,7 @@ def get_core_sources_seed(now: datetime) -> List[Dict[str, Any]]:
                 "prompts over standard Ethernet, KV transfer latency wipes out throughput gains."
             ),
             "provenance_license": "subscriber_licensed",
-            "visibility": "user_private",
-            "owner_org_id": "vectra-advisory",
-            "owner_user_id": "erik",
+            **_ERIK_SCOPE,
             "published_at": now - timedelta(hours=9),
         },
         {
@@ -294,9 +279,7 @@ def get_core_sources_seed(now: datetime) -> List[Dict[str, Any]]:
                 "via corporate IdPs (Microsoft Entra, Okta) to eliminate confused-deputy token replay."
             ),
             "provenance_license": "public",
-            "visibility": "global",
-            "owner_org_id": "global",
-            "owner_user_id": "system",
+            **_GLOBAL_SCOPE,
             "published_at": now - timedelta(days=3),
         },
         {
@@ -312,9 +295,7 @@ def get_core_sources_seed(now: datetime) -> List[Dict[str, Any]]:
                 "ambient bearer tokens leaking across untrusted tool descriptions."
             ),
             "provenance_license": "subscriber_licensed",
-            "visibility": "user_private",
-            "owner_org_id": "vectra-advisory",
-            "owner_user_id": "erik",
+            **_ERIK_SCOPE,
             "published_at": now - timedelta(days=1, hours=6),
         },
         {
@@ -330,9 +311,7 @@ def get_core_sources_seed(now: datetime) -> List[Dict[str, Any]]:
                 "12 GenAI risk categories and 200+ MAP/MEASURE/MANAGE/GOVERN engineering actions."
             ),
             "provenance_license": "public",
-            "visibility": "global",
-            "owner_org_id": "global",
-            "owner_user_id": "system",
+            **_GLOBAL_SCOPE,
             "published_at": now - timedelta(days=4),
         },
         {
@@ -348,9 +327,7 @@ def get_core_sources_seed(now: datetime) -> List[Dict[str, Any]]:
                 "FDA Section 515C PCCP enables pre-authorized continuous AI/ML SaMD model updates."
             ),
             "provenance_license": "public",
-            "visibility": "global",
-            "owner_org_id": "global",
-            "owner_user_id": "system",
+            **_GLOBAL_SCOPE,
             "published_at": now - timedelta(days=3),
         },
     ]

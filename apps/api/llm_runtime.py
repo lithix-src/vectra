@@ -7,7 +7,6 @@ Imports policy guardrails, schemas, and vector projection from `llm_policy.py` a
 """
 from __future__ import annotations
 
-import json
 import time
 from typing import Any, Dict, List
 
@@ -15,6 +14,7 @@ import httpx
 from llm_policy import (
     FORBIDDEN_COMMERCIAL_HOSTS,
     FORBIDDEN_COMMERCIAL_MODEL_PREFIXES,
+    PREFERRED_OLLAMA_CHAT_MODELS as _PREFERRED_OLLAMA_CHAT_MODELS,
     PROVIDER_DEFAULTS,
     CommercialModelPolicyError,
     CopilotLLMGeneration,
@@ -22,38 +22,13 @@ from llm_policy import (
     LocalProviderType,
     SovereignPolicyViolationError,
     get_active_llm_config,
+    parse_openai_compat_generation,
+    pick_installed_ollama_chat_model as _pick_installed_ollama_chat_model,
     project_vector_to_1536,
     set_active_llm_config,
     validate_sovereign_local_policy,
 )
 from vectra_db import EMBEDDING_DIM, deterministic_embedding_1536
-
-
-_PREFERRED_OLLAMA_CHAT_MODELS = (
-    "qwen2.5:14b-instruct",
-    "llama3.1:8b",
-    "qwen2.5-coder:7b-instruct",
-    "qwen2.5-coder:14b",
-    "llama3.2:3b",
-    "qwen3:8b",
-    "qwen3:14b",
-)
-
-
-def _pick_installed_ollama_chat_model(requested: str, installed: List[str]) -> str:
-    """Return `requested` if installed in Ollama, else select the fastest capable installed chat model."""
-    if not installed or requested in installed:
-        return requested
-    chat_candidates = [
-        m for m in installed if not any(tok in m.lower() for tok in ("embed", "nomic", "bge", "mxbai"))
-    ]
-    if not chat_candidates:
-        return requested
-    for pref in _PREFERRED_OLLAMA_CHAT_MODELS:
-        for cand in chat_candidates:
-            if cand == pref or cand.startswith(pref):
-                return cand
-    return chat_candidates[0]
 
 
 async def probe_local_llm_status(config: LocalLLMConfig | None = None) -> Dict[str, Any]:
@@ -134,6 +109,7 @@ async def embed_text_local_1536(
     validate_sovereign_local_policy(cfg)
     start = time.perf_counter()
 
+    raw_vec: List[float] = []
     try:
         async with httpx.AsyncClient(timeout=min(cfg.timeout_seconds, 3.0)) as client:
             if cfg.provider == "ollama":
@@ -145,18 +121,6 @@ async def embed_text_local_1536(
                     payload = resp.json()
                     embeddings = payload.get("embeddings") or []
                     raw_vec = embeddings[0] if embeddings else payload.get("embedding", [])
-                    if raw_vec:
-                        vec_1536 = project_vector_to_1536(raw_vec, EMBEDDING_DIM)
-                        return {
-                            "embedding": vec_1536,
-                            "source_dimension": len(raw_vec),
-                            "target_dimension": len(vec_1536),
-                            "provider": cfg.provider,
-                            "embedding_model": cfg.embedding_model,
-                            "execution_mode": "local_embedding_model",
-                            "commercial_models_blocked": cfg.block_commercial_models,
-                            "latency_ms": round((time.perf_counter() - start) * 1000.0, 1),
-                        }
             else:
                 embed_url = (
                     f"{cfg.base_url}/embeddings"
@@ -168,23 +132,23 @@ async def embed_text_local_1536(
                     json={"model": cfg.embedding_model, "input": text},
                 )
                 if resp.status_code == 200:
-                    payload = resp.json()
-                    data = payload.get("data") or []
+                    data = (resp.json().get("data") or [])
                     raw_vec = data[0].get("embedding", []) if data else []
-                    if raw_vec:
-                        vec_1536 = project_vector_to_1536(raw_vec, EMBEDDING_DIM)
-                        return {
-                            "embedding": vec_1536,
-                            "source_dimension": len(raw_vec),
-                            "target_dimension": len(vec_1536),
-                            "provider": cfg.provider,
-                            "embedding_model": cfg.embedding_model,
-                            "execution_mode": "local_embedding_model",
-                            "commercial_models_blocked": cfg.block_commercial_models,
-                            "latency_ms": round((time.perf_counter() - start) * 1000.0, 1),
-                        }
     except Exception:
-        pass
+        raw_vec = []
+
+    if raw_vec:
+        vec_1536 = project_vector_to_1536(raw_vec, EMBEDDING_DIM)
+        return {
+            "embedding": vec_1536,
+            "source_dimension": len(raw_vec),
+            "target_dimension": len(vec_1536),
+            "provider": cfg.provider,
+            "embedding_model": cfg.embedding_model,
+            "execution_mode": "local_embedding_model",
+            "commercial_models_blocked": cfg.block_commercial_models,
+            "latency_ms": round((time.perf_counter() - start) * 1000.0, 1),
+        }
 
     fallback_vec = deterministic_embedding_1536(text, dim=EMBEDDING_DIM)
     return {
@@ -322,14 +286,8 @@ async def generate_local_rag_synthesis(
                     },
                 )
                 if resp.status_code == 200:
-                    body = resp.json()
-                    choices = body.get("choices") or []
-                    content_str = choices[0].get("message", {}).get("content", "") if choices else ""
-                    if isinstance(content_str, str) and content_str.strip():
-                        cleaned = content_str.strip()
-                        if cleaned.startswith("```"):
-                            cleaned = cleaned.strip("`").removeprefix("json").strip()
-                        parsed = CopilotLLMGeneration.model_validate(json.loads(cleaned))
+                    parsed = parse_openai_compat_generation(resp.json())
+                    if parsed is not None:
                         return {
                             "generation": parsed,
                             "llm_provider": cfg.provider,

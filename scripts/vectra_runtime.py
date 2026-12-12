@@ -56,36 +56,25 @@ def _pnpm_cmd() -> list[str]:
             if exe_path.exists():
                 candidates.append([str(exe_path)])
         for name in ("pnpm.exe", "pnpm.cmd", "pnpm"):
-            found = shutil.which(name)
-            if found:
+            if found := shutil.which(name):
                 candidates.append([found])
-        npx_bin = shutil.which("npx.cmd") or shutil.which("npx")
-        if npx_bin:
+        if npx_bin := (shutil.which("npx.cmd") or shutil.which("npx")):
             candidates.append([npx_bin, "--yes", "pnpm@10"])
     else:
         pnpm_home_bin = Path(os.environ.get("PNPM_HOME", str(Path.home() / ".local" / "share" / "pnpm"))) / "pnpm"
         if pnpm_home_bin.exists():
             candidates.append([str(pnpm_home_bin)])
-        found = shutil.which("pnpm")
-        if found:
+        if found := shutil.which("pnpm"):
             candidates.append([found])
-        npx_bin = shutil.which("npx")
-        if npx_bin:
+        if npx_bin := shutil.which("npx"):
             candidates.append([npx_bin, "--yes", "pnpm@10"])
 
-    env = os.environ.copy()
-    env["COREPACK_ENABLE_PROJECT_SPEC"] = "0"
-    env["COREPACK_ENABLE_STRICT"] = "0"
-
+    env = {**os.environ, "COREPACK_ENABLE_PROJECT_SPEC": "0", "COREPACK_ENABLE_STRICT": "0"}
     for cmd in candidates:
         try:
             probe = subprocess.run(
-                [*cmd, "--version"],
-                cwd=str(ROOT_DIR),
-                env=env,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=15,
+                [*cmd, "--version"], cwd=str(ROOT_DIR), env=env,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15,
             )
             if probe.returncode == 0:
                 return cmd
@@ -335,24 +324,9 @@ def cmd_deploy_down() -> int:
 
 
 __all__ = [
-    "MAX_RETAINED_IMAGE_VERSIONS",
-    "ROOT_DIR",
-    "SCRIPT_DIR",
-    "VENV_DIR",
-    "_compose_cmd",
-    "_container_cli",
-    "_find_free_port",
-    "_pnpm_cmd",
-    "_run",
-    "_venv_python",
-    "_venv_ready",
-    "cmd_api",
-    "cmd_deploy_down",
-    "cmd_deploy_up",
-    "cmd_dev",
-    "cmd_infra_down",
-    "cmd_infra_up",
-    "cmd_prune_images",
-    "cmd_worker",
+    "MAX_RETAINED_IMAGE_VERSIONS", "ROOT_DIR", "SCRIPT_DIR", "VENV_DIR",
+    "_compose_cmd", "_container_cli", "_find_free_port", "_pnpm_cmd", "_run",
+    "_venv_python", "_venv_ready", "cmd_api", "cmd_deploy_down", "cmd_deploy_up",
+    "cmd_dev", "cmd_infra_down", "cmd_infra_up", "cmd_prune_images", "cmd_worker",
     "select_stale_image_ids",
 ]

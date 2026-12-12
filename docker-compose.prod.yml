@@ -21,7 +21,12 @@ services:
       VECTRA_KMS_MASTER_KEY: ${VECTRA_KMS_MASTER_KEY:-vectra-enterprise-kms-master-kek-2026-erik-advisory-os}
       VECTRA_AUTH_MODE: ${VECTRA_AUTH_MODE:-dev}
       VECTRA_ALLOWED_ORIGINS: ${VECTRA_ALLOWED_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+      OLLAMA_API_BASE: ${OLLAMA_API_BASE:-http://ollama:11434}
+      VECTRA_LLM_BASE_URL: ${VECTRA_LLM_BASE_URL:-http://ollama:11434}
       VECTRA_LLM_TIMEOUT_SECONDS: ${VECTRA_LLM_TIMEOUT_SECONDS:-60.0}
+      X_CLIENT_ID: ${X_CLIENT_ID:-}
+      X_CLIENT_SECRET: ${X_CLIENT_SECRET:-}
+      VECTRA_WEBHOOK_HMAC_SECRET: ${VECTRA_WEBHOOK_HMAC_SECRET:-}
       TEMPORAL_ADDRESS: temporal:7233
       REDIS_URL: redis://redis:6379/0
     ports:
@@ -41,6 +46,8 @@ services:
     environment:
       VECTRA_DATABASE_URL: ${VECTRA_DATABASE_URL:-postgresql+asyncpg://vectra:vectra_secure_password@postgres:5432/vectra_intel}
       VECTRA_KMS_MASTER_KEY: ${VECTRA_KMS_MASTER_KEY:-vectra-enterprise-kms-master-kek-2026-erik-advisory-os}
+      OLLAMA_API_BASE: ${OLLAMA_API_BASE:-http://ollama:11434}
+      VECTRA_LLM_BASE_URL: ${VECTRA_LLM_BASE_URL:-http://ollama:11434}
       VECTRA_LLM_TIMEOUT_SECONDS: ${VECTRA_LLM_TIMEOUT_SECONDS:-60.0}
       TEMPORAL_ADDRESS: temporal:7233
       REDIS_URL: redis://redis:6379/0

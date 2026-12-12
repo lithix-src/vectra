@@ -56,15 +56,16 @@ All team operations are expressed as a declarative DAG in [`mise.toml`](./mise.t
 | :--- | :--- | :--- | :--- | :--- |
 | **Simple Start** | `mise run start` | `uv run python scripts/vectra_cli.py dev` | `pnpm start` | Satisfies parallel bootstrap DAG (`setup:env`, `setup:py`, `setup:web`) and launches API (`:8000`) + Web (`:3000`). |
 | **Bootstrap / Instantiate** | `mise run bootstrap` | `uv run python scripts/vectra_cli.py instantiate` | `pnpm instantiate` | Creates `.env`, provisions `.venv` & `.git/hooks/pre-commit`, installs `node_modules`. |
-| **Team Code Review** | `mise run review` | `uv run python scripts/vectra_cli.py review` | `pnpm review` | Runs all 6 architecture, `350+20%` LOC modularity, RLS, TypeScript, and 14-stage E2E gates. |
+| **Workspace Doctor** | `mise run doctor` | `uv run python scripts/vectra_cli.py doctor` | `pnpm doctor` | Verifies `uv`, `.venv`, Node, `.env`, DB config, `<= 350`/`420` LOC health, plus non-fatal Ollama/Docker checks. |
+| **Team Code Review** | `mise run review` | `uv run python scripts/vectra_cli.py review` | `pnpm review` | Runs all 6 architecture, `350+20%` LOC modularity (incl. `Dockerfile.*`), RLS, strict `tsc`, 14-stage E2E, pytest & web TS gates. |
 | **Automated Pytest Suite** | `mise run test` | `uv run python scripts/vectra_cli.py test` | `pnpm test` | Runs HTTP/ASGI security, tenant auth, HKDF KMS vault & worker `pytest` suites under [`tests/`](./tests). |
-| **Full Verification DAG** | `mise run check` | `uv run python scripts/vectra_cli.py review && uv run python scripts/vectra_cli.py test` | `pnpm check` | Executes the full `review` + `test` DAG with `sources`/`outputs` caching. |
+| **Full Verification DAG** | `mise run check` | `uv run python scripts/vectra_cli.py review` | `pnpm check` | Deduplicated verification entrypoint running the complete 6-Gate review & test suite once. |
 | **Inspect Task DAG** | `mise run dag` | — | — | Renders the live task dependency graph (`mise tasks deps`). |
 | **Clean Workspace** | `mise run clean` / `mise run reset` | `uv run python scripts/vectra_cli.py clean` | `pnpm clean` | Purges `__pycache__`, `.turbo`, `.pytest_cache`, `.ruff_cache`, `.egg-info` (`reset` / `--reset-db` resets SQLite). |
 | **Start Data Infra** | `mise run infra:up` | `uv run python scripts/vectra_cli.py infra-up` | `pnpm infra:up` | Starts Postgres 17 (`pgvector` + `AGE`), Redis 7, Temporal, Ollama & LiteLLM via [`docker-compose.yml`](./docker-compose.yml). |
 | **Full Container Deploy** | `mise run deploy:up` | `uv run python scripts/vectra_cli.py deploy-up` | `pnpm deploy:up` | Builds and launches the containerized stack ([`docker-compose.yml`](./docker-compose.yml) + [`docker-compose.prod.yml`](./docker-compose.prod.yml)). |
 | **Tear Down Deploy** | `mise run deploy:down` | `uv run python scripts/vectra_cli.py deploy-down` | `pnpm deploy:down` | Stops and removes the containerized stack and automatically prunes stale container images (`<= 2` versions/repo). |
-| **Prune Container Images** | `mise run prune:images` | `uv run python scripts/vectra_cli.py prune-images` | — | Removes dangling layers and keeps at most **2 versions per container image repository** (skipping active containers and external apps by default). |
+| **Prune Container Images** | `mise run prune:images` | `uv run python scripts/vectra_cli.py prune-images` | `pnpm prune:images` | Removes dangling layers and keeps at most **2 versions per container image repository** (skipping active containers and external apps by default). |
 
 ---
 
@@ -72,10 +73,10 @@ All team operations are expressed as a declarative DAG in [`mise.toml`](./mise.t
 
 GitHub Actions is intentionally disabled (`enabled=false` on GitHub via `uv run python scripts/vectra_cli.py disable-gh-actions`, `.github/workflows/` blocked). Every commit is gated locally by `.git/hooks/pre-commit` executing `uv run python scripts/vectra_cli.py review`:
 1. **Gate 1 — Documentation, ToC, Dev Rules & Zero GitHub Actions Audit**: Verifies [`README.md`](./README.md), [`packages/db/README.md`](./packages/db/README.md), [`apps/api/README.md`](./apps/api/README.md), [`apps/workers/README.md`](./apps/workers/README.md), and [`apps/web/README.md`](./apps/web/README.md) contain `## Table of Contents`, root [`AGENTS.md`](./AGENTS.md) is present, and `.github/workflows/` contains zero workflow files.
-2. **Gate 2 — Modular File-Size Budget (`<= 350 + 20% = 420` Lines)**: Audits all authored files across the monorepo and fails if any file exceeds `420` lines, enforcing clean decomposition via Python/TS imports and Markdown links.
+2. **Gate 2 — Modular File-Size Budget (`<= 350 + 20% = 420` Lines)**: Audits all authored files across the monorepo (including `Dockerfile.*`) and fails if any file exceeds `420` lines, enforcing clean decomposition via Python/TS imports and Markdown links.
 3. **Gate 3 — Multi-Tenant RLS DDL Audit**: Verifies both `ENABLE ROW LEVEL SECURITY;` and `FORCE ROW LEVEL SECURITY;` across all 5 core tables in [`init_extensions_and_rls.sql`](./packages/db/sql/init_extensions_and_rls.sql).
 4. **Gate 4 — Python Syntax & Bytecode Audit**: Compiles all modules across `packages/db`, `apps/api`, `apps/workers`, and `scripts`.
-5. **Gate 5 — UI DOM Test-ID Contract & Strict TypeScript (`tsc --noEmit --noUnusedLocals`)**: Scans modular React components under `apps/web/src/**/*.tsx` for all 15 required UI DOM anchors (including `#target-context-expression-input`, `#context-match-rationale-card`, `#right-tab-associations`, `#data-association-navigator`, and `#collector-scheduler-modal`) and runs `tsc --noEmit --noUnusedLocals`.
+5. **Gate 5 — UI DOM Test-ID Contract & Strict TypeScript (`tsc --noEmit --noUnusedLocals`)**: Scans modular React components under `apps/web/src/**/*.tsx` for all 15 required UI DOM anchors and fails explicitly if `tsc` is missing or reports any type/unused-local error.
 6. **Gate 6 — 14-Stage End-to-End Verification Suite & Automated Tests**: Executes [`verify_vectra_stack.py`](./packages/db/verify_vectra_stack.py) validating RLS isolation, `AES-256-GCM` KMS + `HKDF-SHA256`, dynamic `Composite_Score` math, `[[Wikilink]]` edge sync, idempotent webhook/collector clustering, sanitized 3-tier RLS Cypher, `.pptx`/`.md` exports, Sovereign Local LLM (`ollama` + zero-commercial guardrail), and Zero-Trust MCP Gateway mediation, followed by the full [`tests/`](./tests) `pytest` suite and native Node TypeScript unit tests (plus live WSL Chromium Playwright E2E under [`e2e/`](./e2e)).
 
 ---

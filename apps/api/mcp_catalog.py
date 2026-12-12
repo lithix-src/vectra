@@ -14,17 +14,8 @@ from pydantic import BaseModel, Field
 MCPTransportType = Literal["mcp_http_sse", "mcp_internal_broker", "stdio_unproxied"]
 
 FORBIDDEN_MCP_TARGETS = {
-    "user_integrations",
-    "tenant_integrations",
-    "encrypted_dek",
-    "ciphertext",
-    "auth_tag",
-    "kms_key_id",
-    "kms_master_key",
-    "vectra_kms_master_key",
-    "raw_sql",
-    "shell_exec",
-    "os_system",
+    "user_integrations", "tenant_integrations", "encrypted_dek", "ciphertext", "auth_tag",
+    "kms_key_id", "kms_master_key", "vectra_kms_master_key", "raw_sql", "shell_exec", "os_system",
 }
 
 SECRET_REDACTION_REGEX = re.compile(
@@ -59,13 +50,7 @@ class MCPGatewayPolicyConfig(BaseModel):
     redact_secrets_and_kms: bool = True
     require_tenant_rls_binding: bool = True
     active_scopes: List[str] = Field(
-        default_factory=lambda: [
-            "graph:read",
-            "citations:read",
-            "notes:read",
-            "cypher:read",
-            "embeddings:compute",
-        ]
+        default_factory=lambda: ["graph:read", "citations:read", "notes:read", "cypher:read", "embeddings:compute"]
     )
 
 
@@ -102,12 +87,7 @@ class MCPJsonRpcRequest(BaseModel):
     jsonrpc: Literal["2.0"] = "2.0"
     id: str | int = Field(default_factory=lambda: f"mcp-{uuid.uuid4().hex[:8]}")
     method: Literal[
-        "initialize",
-        "tools/list",
-        "tools/call",
-        "resources/list",
-        "resources/read",
-        "prompts/list",
+        "initialize", "tools/list", "tools/call", "resources/list", "resources/read", "prompts/list"
     ]
     params: Dict[str, Any] = Field(default_factory=dict)
 
@@ -202,33 +182,21 @@ MCP_TOOLS_CATALOG: List[Dict[str, Any]] = [
         "server_id": "vectra-notes-mcp",
         "required_scope": "notes:read",
         "description": "Extract and preview Obsidian [[Wikilink]] associative edges from consultant Markdown notes.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {"markdown_content": {"type": "string", "default": ""}},
-            "required": [],
-        },
+        "inputSchema": {"type": "object", "properties": {"markdown_content": {"type": "string", "default": ""}}, "required": []},
     },
     {
         "name": "vectra_inspect_cypher",
         "server_id": "vectra-graph-mcp",
         "required_scope": "cypher:read",
         "description": "Return the parameterized Apache AGE OpenCypher query for the tenant's RLS-scoped graph.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {"vertical": {"type": "string", "default": "All Verticals"}},
-            "required": [],
-        },
+        "inputSchema": {"type": "object", "properties": {"vertical": {"type": "string", "default": "All Verticals"}}, "required": []},
     },
     {
         "name": "vectra_compute_local_embedding",
         "server_id": "vectra-embeddings-mcp",
         "required_scope": "embeddings:compute",
         "description": "Compute a 1536-d semantic embedding vector using the configured Sovereign Local LLM runtime.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {"text": {"type": "string"}},
-            "required": ["text"],
-        },
+        "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]},
     },
     {
         "name": "vectra_list_curated_packs",
@@ -357,3 +325,11 @@ def sanitize_mcp_output(data: Any) -> Any:
     if isinstance(data, str):
         return SECRET_REDACTION_REGEX.sub("[REDACTED_BY_MCP_GATEWAY]", data)
     return data
+
+
+__all__ = [
+    "DEFAULT_MCP_SERVERS", "FORBIDDEN_MCP_TARGETS", "MCPAuditLogEntry", "MCPGatewayPolicyConfig",
+    "MCPGatewaySecurityError", "MCPJsonRpcRequest", "MCPMediatedEnvelope", "MCPPolicyViolationError",
+    "MCPServerDefinition", "MCPTransportType", "MCP_RESOURCES_CATALOG", "MCP_TOOLS_CATALOG",
+    "SECRET_REDACTION_REGEX", "sanitize_mcp_output", "sign_mcp_envelope", "verify_mcp_envelope",
+]

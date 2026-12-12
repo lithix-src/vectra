@@ -91,15 +91,16 @@ def _iter_authored_files(root_dir: Path) -> List[Path]:
             continue
         if not path.is_file() or path.name in EXEMPT_GENERATED_FILES:
             continue
-        if path.suffix.lower() in AUTHORED_EXTENSIONS or path.name == "Dockerfile":
+        if path.suffix.lower() in AUTHORED_EXTENSIONS or path.name == "Dockerfile" or path.name.startswith("Dockerfile."):
             files.append(path)
     return sorted(files)
 
 
-def audit_file_line_budgets(root_dir: Path) -> tuple[bool, int, str]:
-    """Verify no authored file exceeds `MAX_LOC_HARD_LIMIT` (420 lines = 350 + 20%)."""
+def summarize_loc_budget(root_dir: Path) -> dict[str, object]:
+    """Return authored-file LOC statistics against target (350) and hard ceiling (420)."""
     authored = _iter_authored_files(root_dir)
-    violations: List[str] = []
+    over_target: List[tuple[str, int]] = []
+    violations: List[tuple[str, int]] = []
     max_seen = 0
     max_file = ""
 
@@ -110,23 +111,42 @@ def audit_file_line_budgets(root_dir: Path) -> tuple[bool, int, str]:
             continue
         rel = fpath.relative_to(root_dir).as_posix()
         if line_count > max_seen:
-            max_seen = line_count
-            max_file = rel
+            max_seen, max_file = line_count, rel
         if line_count > MAX_LOC_HARD_LIMIT:
-            violations.append(f"  - {rel}: {line_count} lines (exceeds {MAX_LOC_HARD_LIMIT} = 350 + 20% limit)")
+            violations.append((rel, line_count))
+        elif line_count > TARGET_LOC_BUDGET:
+            over_target.append((rel, line_count))
+
+    return {
+        "total": len(authored),
+        "over_target": over_target,
+        "violations": violations,
+        "max_file": max_file,
+        "max_seen": max_seen,
+    }
+
+
+def audit_file_line_budgets(root_dir: Path) -> tuple[bool, int, str]:
+    """Verify no authored file exceeds `MAX_LOC_HARD_LIMIT` (420 lines = 350 + 20%)."""
+    stats = summarize_loc_budget(root_dir)
+    total = int(stats["total"])
+    violations: List[tuple[str, int]] = stats["violations"]  # type: ignore[assignment]
+    max_file = str(stats["max_file"])
+    max_seen = int(stats["max_seen"])
 
     if violations:
+        lines = [f"  - {rel}: {cnt} lines (exceeds {MAX_LOC_HARD_LIMIT} = 350 + 20% limit)" for rel, cnt in violations]
         detail = (
             "[FAIL] Gate 2: File line-count budget exceeded (max 350 + 20% = 420 lines).\n"
-            "Split oversized files using imports, links, or references:\n" + "\n".join(violations)
+            "Split oversized files using imports, links, or references:\n" + "\n".join(lines)
         )
-        return False, len(authored), detail
+        return False, total, detail
 
     summary = (
-        f"[PASS] Gate 2: All {len(authored)} authored files within 350 + 20% ({MAX_LOC_HARD_LIMIT}) LOC budget "
+        f"[PASS] Gate 2: All {total} authored files within 350 + 20% ({MAX_LOC_HARD_LIMIT}) LOC budget "
         f"(largest: {max_file} at {max_seen} lines)."
     )
-    return True, len(authored), summary
+    return True, total, summary
 
 
 def run_review_gates(
@@ -239,10 +259,15 @@ def run_review_gates(
             return 1
 
     tsc_bin = root_dir / "apps" / "web" / "node_modules" / ".bin" / ("tsc.cmd" if os.name == "nt" else "tsc")
-    if tsc_bin.exists():
-        rc = run_cmd([str(tsc_bin), "--noEmit", "--noUnusedLocals"], root_dir / "apps" / "web")
-        if rc != 0:
-            return rc
+    if not tsc_bin.exists():
+        print(
+            f"[FAIL] Gate 5: TypeScript compiler binary missing at {tsc_bin}. "
+            "Run `pnpm install --ignore-scripts` to provision @vectra/web devDependencies."
+        )
+        return 1
+    rc = run_cmd([str(tsc_bin), "--noEmit", "--noUnusedLocals"], root_dir / "apps" / "web")
+    if rc != 0:
+        return rc
     print(f"[PASS] Gate 5: All {len(REQUIRED_UI_DOM_IDS)} UI Component test IDs & Next.js 15 TypeScript contracts verified.")
 
     # Gate 6: 14-Stage End-to-End Functional, Local LLM & Zero-Trust MCP Verification Suite + Automated Tests

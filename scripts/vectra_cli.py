@@ -2,6 +2,7 @@
 
 Commands:
   uv run python scripts/vectra_cli.py setup        # Provision CPython .venv, editable packages & pre-commit hook
+  uv run python scripts/vectra_cli.py doctor       # Diagnose toolchain, .env, DB config, LOC budgets & optional services
   uv run python scripts/vectra_cli.py clean        # Clean caches, build artifacts & optional --reset-db
   uv run python scripts/vectra_cli.py review       # Run 6-Gate Architecture, 350+20% LOC Budget, tsc & 14-stage E2E audit
   uv run python scripts/vectra_cli.py verify       # Run 14-stage backend/RLS/KMS/MCP/LLM/PPTX verification suite
@@ -18,33 +19,23 @@ Commands:
 """
 from __future__ import annotations
 
+import os
 import shutil
+import socket
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import urlparse
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from review_gates import run_review_gates  # noqa: E402
+from review_gates import MAX_LOC_HARD_LIMIT, TARGET_LOC_BUDGET, run_review_gates, summarize_loc_budget  # noqa: E402
 from vectra_runtime import (  # noqa: E402
-    ROOT_DIR,
-    VENV_DIR,
-    _compose_cmd,
-    _find_free_port,
-    _pnpm_cmd,
-    _run,
-    _venv_python,
-    _venv_ready,
-    cmd_api,
-    cmd_deploy_down,
-    cmd_deploy_up,
-    cmd_dev,
-    cmd_infra_down,
-    cmd_infra_up,
-    cmd_prune_images,
-    cmd_worker,
+    ROOT_DIR, VENV_DIR, _compose_cmd, _container_cli, _find_free_port, _pnpm_cmd, _run,
+    _venv_python, _venv_ready, cmd_api, cmd_deploy_down, cmd_deploy_up, cmd_dev,
+    cmd_infra_down, cmd_infra_up, cmd_prune_images, cmd_worker,
 )
 
 
@@ -219,10 +210,104 @@ def cmd_disable_gh_actions() -> int:
     return rc
 
 
+def _read_dotenv(env_path: Path) -> dict[str, str]:
+    if not env_path.exists():
+        return {}
+    out: dict[str, str] = {}
+    for raw in env_path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if line and not line.startswith("#") and "=" in line:
+            k, v = line.split("=", 1)
+            out[k.strip()] = v.strip().strip('"').strip("'")
+    return out
+
+
+def _probe_line(cmd: list[str], timeout: float = 3.0) -> str | None:
+    try:
+        res = subprocess.run(cmd, cwd=str(ROOT_DIR), capture_output=True, text=True, timeout=timeout)
+        if res.returncode == 0 and (txt := (res.stdout or res.stderr).strip()):
+            return txt.splitlines()[0]
+    except Exception:
+        pass
+    return None
+
+
+def cmd_doctor() -> int:
+    """Diagnose local toolchain, .env, DB config, LOC budgets, and optional Ollama/Docker services."""
+    failures = warnings = 0
+    print("=== VECTRA Workspace Doctor ===")
+
+    def report(ok: bool, label: str, detail: str, *, warn_only: bool = False) -> None:
+        nonlocal failures, warnings
+        if ok:
+            print(f"[PASS] {label}: {detail}")
+        elif warn_only:
+            warnings += 1
+            print(f"[WARN] {label}: {detail}")
+        else:
+            failures += 1
+            print(f"[FAIL] {label}: {detail}")
+
+    uv_bin = shutil.which("uv")
+    uv_ver = _probe_line([uv_bin, "--version"]) if uv_bin else None
+    report(bool(uv_ver), "uv", uv_ver or "not found on PATH")
+
+    py_bin = _venv_python()
+    venv_ok = _venv_ready()
+    py_ver = _probe_line([py_bin, "--version"]) or f"Python {sys.version.split()[0]}"
+    report(venv_ok, "Python/.venv", f"{py_ver} ({py_bin})" if venv_ok else "not provisioned (run setup)")
+
+    node_bin = shutil.which("node")
+    node_ver = _probe_line([node_bin, "--version"]) if node_bin else None
+    report(bool(node_ver), "Node.js", node_ver or "not found on PATH")
+
+    pnpm_home = Path(os.environ.get("PNPM_HOME", str(Path.home() / ".local" / "share" / "pnpm"))) / "pnpm"
+    pnpm_bin = shutil.which("pnpm") or (str(pnpm_home) if pnpm_home.exists() else None)
+    tsc_bin = ROOT_DIR / "apps" / "web" / "node_modules" / ".bin" / ("tsc.cmd" if os.name == "nt" else "tsc")
+    pnpm_ver = _probe_line([pnpm_bin, "--version"]) if pnpm_bin else None
+    if pnpm_ver:
+        report(True, "pnpm", pnpm_ver)
+    else:
+        report(False, "pnpm", "not on PATH (use mise/npx; @vectra/web deps ready)" if (shutil.which("npx") or tsc_bin.exists()) else "missing", warn_only=bool(shutil.which("npx") or tsc_bin.exists()))
+
+    env_path = ROOT_DIR / ".env"
+    dotenv = _read_dotenv(env_path)
+    report(env_path.exists(), ".env", f"present ({len(dotenv)} keys)" if env_path.exists() else "missing (copy .env.example)", warn_only=True)
+
+    db_url = os.environ.get("VECTRA_DATABASE_URL") or dotenv.get("VECTRA_DATABASE_URL") or "sqlite+aiosqlite:///./packages/db/vectra_intel.db"
+    parsed_db = urlparse(db_url)
+    masked_db = db_url.replace(f":{parsed_db.password}@", ":***@") if parsed_db.password else db_url
+    report(True, f"DB ({'postgresql' if 'postgres' in db_url.lower() else 'sqlite'})", masked_db)
+
+    stats = summarize_loc_budget(ROOT_DIR)
+    over_t, viols = stats["over_target"], stats["violations"]
+    report(
+        not viols,
+        "LOC budget",
+        f"{stats['total']} files, {len(over_t)} >{TARGET_LOC_BUDGET}, {len(viols)} >{MAX_LOC_HARD_LIMIT} (max: {stats['max_file']} @ {stats['max_seen']})",  # type: ignore[arg-type]
+    )
+
+    llm_url = os.environ.get("VECTRA_LLM_BASE_URL") or dotenv.get("VECTRA_LLM_BASE_URL") or "http://localhost:11434"
+    p_llm = urlparse(llm_url)
+    try:
+        with socket.create_connection((p_llm.hostname or "127.0.0.1", p_llm.port or (443 if p_llm.scheme == "https" else 80)), timeout=0.3):
+            report(True, "Ollama/LLM (optional)", f"reachable at {llm_url}")
+    except OSError:
+        report(False, "Ollama/LLM (optional)", f"unreachable at {llm_url} (deterministic fallback active)", warn_only=True)
+
+    cli = _container_cli()
+    daemon_ver = _probe_line([cli, "info", "--format", "{{.ServerVersion}}"], timeout=2.0) if cli else None
+    report(bool(cli and daemon_ver), "Container runtime (optional)", f"{cli} {daemon_ver}" if daemon_ver else f"{cli or 'docker/nerdctl'} daemon unavailable", warn_only=True)
+
+    print(f"=== Doctor Summary: {failures} failure(s), {warnings} warning(s) ===")
+    return 0 if failures == 0 else 1
+
+
 def main() -> int:
     action = sys.argv[1] if len(sys.argv) > 1 else "help"
     dispatch = {
         "setup": cmd_setup,
+        "doctor": cmd_doctor,
         "clean": cmd_clean,
         "review": cmd_review,
         "verify": cmd_verify,
@@ -241,7 +326,7 @@ def main() -> int:
     if action not in dispatch:
         print(
             "Usage: uv run python scripts/vectra_cli.py "
-            "[setup|clean|review|verify|test|instantiate|dev|api|worker|infra-up|infra-down|deploy-up|deploy-down|prune-images|disable-gh-actions]"
+            "[setup|doctor|clean|review|verify|test|instantiate|dev|api|worker|infra-up|infra-down|deploy-up|deploy-down|prune-images|disable-gh-actions]"
         )
         return 0
     return dispatch[action]()
@@ -250,7 +335,7 @@ def main() -> int:
 __all__ = [
     "ROOT_DIR", "VENV_DIR", "_compose_cmd", "_find_free_port", "_pnpm_cmd", "_run",
     "_venv_python", "_venv_ready", "cmd_api", "cmd_clean", "cmd_deploy_down",
-    "cmd_deploy_up", "cmd_dev", "cmd_disable_gh_actions", "cmd_infra_down",
+    "cmd_deploy_up", "cmd_dev", "cmd_disable_gh_actions", "cmd_doctor", "cmd_infra_down",
     "cmd_infra_up", "cmd_instantiate", "cmd_prune_images", "cmd_review", "cmd_setup", "cmd_test",
     "cmd_verify", "cmd_worker", "main",
 ]

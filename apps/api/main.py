@@ -7,7 +7,8 @@ Composes domain routers & services:
 - `graph_service.py`: Multi-tenant RLS graph assembly, openCypher builder, and `[[Wikilink]]` edge sync
 - `mcp_tools.py` & `mcp_gateway.py`: Zero-Trust Model Context Protocol (MCP) JSON-RPC 2.0 Broker
 - `llm_runtime.py` & `llm_policy.py`: Sovereign Local LLM & 1536-d Embeddings Engine (`0% Commercial Cloud`)
-- `routes_ingest_auth.py`: KMS Credential Vault, X OAuth 2.0 PKCE, Webhooks & Collector Pack Scheduler
+- `routes_llm_mcp.py`: Sovereign Local LLM & Zero-Trust MCP Gateway HTTP routes
+- `routes_ingest_auth.py` & `routes_collectors.py`: KMS Credential Vault, X OAuth 2.0 PKCE, Webhooks & Collector Pack Scheduler
 - `routes_copilot_deliverables.py`: Subgraph Co-Pilot RAG, Boardroom Sessions, `.pptx` & `.md` Exports
 - `routes_search.py`: RLS-Scoped Hybrid Semantic Knowledge Search & Chronological Citation Timeline
 """
@@ -45,27 +46,18 @@ from graph_service import (  # noqa: E402
     execute_safe_cypher_query,
     sync_consultant_note_and_wikilinks,
 )
-from llm_runtime import (  # noqa: E402
-    CommercialModelPolicyError,
-    LocalLLMConfig,
-    embed_text_local_1536,
-    get_active_llm_config,
-    probe_local_llm_status,
-    set_active_llm_config,
-)
-from mcp_gateway import (  # noqa: E402
-    MCPGatewayPolicyConfig,
-    MCPJsonRpcRequest,
-    MCPPolicyViolationError,
-    MCPServerDefinition,
-)
-from mcp_tools import mcp_gateway  # noqa: E402
+from llm_runtime import get_active_llm_config  # noqa: E402
 from routes_briefs import (  # noqa: E402
     delete_copilot_brief_history_item, list_copilot_brief_history, router as briefs_router,
 )
 from routes_copilot_deliverables import (  # noqa: E402
     create_presentation_session, export_executive_brief, export_pptx_deck,
     get_presentation_session, query_subgraph_copilot, router as copilot_deliverables_router,
+)
+from routes_llm_mcp import (  # noqa: E402
+    create_local_embedding, get_local_llm_runtime_status, get_mcp_gateway_status,
+    handle_mcp_jsonrpc_endpoint, register_mcp_server, router as llm_mcp_router,
+    update_local_llm_runtime_config, update_mcp_gateway_policy,
 )
 from routes_models import (  # noqa: E402
     get_model_ecosystem_endpoint, refresh_model_ecosystem_endpoint, router as models_router,
@@ -138,97 +130,6 @@ async def health_check() -> Dict[str, Any]:
         "embedding_model": llm_cfg.embedding_model,
         "commercial_models_blocked": llm_cfg.block_commercial_models,
     }
-
-
-@app.get("/api/llm/status")
-async def get_local_llm_runtime_status(
-    tenant: TenantContext = Depends(resolve_tenant_context),
-) -> Dict[str, Any]:
-    """Probe the active Sovereign Local LLM & Embedding runtime."""
-    _ = tenant
-    return await probe_local_llm_status()
-
-
-@app.post("/api/llm/config")
-async def update_local_llm_runtime_config(
-    req: LocalLLMConfig,
-    tenant: TenantContext = Depends(resolve_tenant_context),
-) -> Dict[str, Any]:
-    """Update active local LLM provider/model while blocking commercial cloud endpoints."""
-    _ = tenant
-    try:
-        updated = set_active_llm_config(req)
-    except CommercialModelPolicyError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return await probe_local_llm_status(updated)
-
-
-@app.post("/api/llm/embed")
-async def create_local_embedding(
-    req: LocalEmbedRequest,
-    tenant: TenantContext = Depends(resolve_tenant_context),
-) -> Dict[str, Any]:
-    """Compute a 1536-d vector embedding using the configured local embedding model."""
-    _ = tenant
-    return await embed_text_local_1536(req.text)
-
-
-@app.get("/api/mcp/status")
-async def get_mcp_gateway_status(
-    tenant_user_id: str = "erik",
-    tenant_org_id: str = "vectra-advisory",
-    tenant: TenantContext = Depends(resolve_tenant_context),
-) -> Dict[str, Any]:
-    """Return Zero-Trust MCP Gateway policy, registered MCP servers/tools, and tenant-scoped audit log."""
-    ctx = coerce_tenant_context(tenant, tenant_user_id, tenant_org_id)
-    return mcp_gateway.get_status(tenant_user_id=ctx.user_id, tenant_org_id=ctx.org_id)
-
-
-@app.post("/api/mcp/policy")
-async def update_mcp_gateway_policy(
-    req: MCPGatewayPolicyConfig,
-    tenant_user_id: str = "erik",
-    tenant_org_id: str = "vectra-advisory",
-    tenant: TenantContext = Depends(resolve_tenant_context),
-) -> Dict[str, Any]:
-    """Update Zero-Trust MCP Gateway policy (rejects weakening zero-trust invariants)."""
-    ctx = coerce_tenant_context(tenant, tenant_user_id, tenant_org_id)
-    try:
-        mcp_gateway.update_policy(req)
-    except MCPPolicyViolationError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return mcp_gateway.get_status(tenant_user_id=ctx.user_id, tenant_org_id=ctx.org_id)
-
-
-@app.post("/api/mcp/servers")
-async def register_mcp_server(
-    req: MCPServerDefinition,
-    tenant_user_id: str = "erik",
-    tenant_org_id: str = "vectra-advisory",
-    tenant: TenantContext = Depends(resolve_tenant_context),
-) -> Dict[str, Any]:
-    """Register or update an MCP server definition (blocks unproxied stdio transport)."""
-    ctx = coerce_tenant_context(tenant, tenant_user_id, tenant_org_id)
-    try:
-        mcp_gateway.register_or_update_server(req)
-    except MCPPolicyViolationError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return mcp_gateway.get_status(tenant_user_id=ctx.user_id, tenant_org_id=ctx.org_id)
-
-
-@app.post("/api/mcp/rpc")
-async def handle_mcp_jsonrpc_endpoint(
-    req: MCPJsonRpcRequest,
-    tenant_user_id: str = "erik",
-    tenant_org_id: str = "vectra-advisory",
-    tenant: TenantContext = Depends(resolve_tenant_context),
-) -> Dict[str, Any]:
-    """Execute a Zero-Trust Model Context Protocol (MCP) JSON-RPC 2.0 request."""
-    ctx = coerce_tenant_context(tenant, tenant_user_id, tenant_org_id)
-    try:
-        return await mcp_gateway.handle_jsonrpc(req, tenant_user_id=ctx.user_id, tenant_org_id=ctx.org_id)
-    except MCPPolicyViolationError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
 
 
 @app.get("/api/graph")
@@ -354,6 +255,7 @@ async def save_consultant_note_and_sync_wikilinks(
 
 
 app.include_router(auth_router)
+app.include_router(llm_mcp_router)
 app.include_router(briefs_router)
 app.include_router(models_router)
 app.include_router(reports_router)

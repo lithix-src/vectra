@@ -13,39 +13,17 @@ for p in (ROOT / "packages" / "db", ROOT / "apps" / "workers", ROOT / "apps" / "
     sys.path.insert(0, str(p))
 
 from fastapi import HTTPException  # noqa: E402
-from llm_runtime import (  # noqa: E402
-    CopilotLLMGeneration,
-    LocalLLMConfig,
-    generate_local_rag_synthesis,
-)
+from llm_runtime import CopilotLLMGeneration, LocalLLMConfig, generate_local_rag_synthesis  # noqa: E402
 from main import (  # noqa: E402
-    CollectorScheduleUpdateRequest,
-    CopilotQueryRequest,
-    CustomSignalIngestRequest,
-    ExportPptxRequest,
-    InboundEmailWebhookRequest,
-    LocalEmbedRequest,
-    NoteUpdateRequest,
-    WeightUpdateRequest,
-    create_local_embedding,
-    export_executive_brief,
-    export_pptx_deck,
-    get_apache_age_cypher_query,
-    get_collector_packs_endpoint,
-    get_graph,
-    get_local_llm_runtime_status,
-    get_mcp_gateway_status,
-    handle_mcp_jsonrpc_endpoint,
-    inbound_newsletter_webhook,
-    ingest_custom_signal,
-    list_user_integrations,
-    query_subgraph_copilot,
-    register_mcp_server,
-    run_public_enterprise_collectors,
-    save_consultant_note_and_sync_wikilinks,
-    update_collector_schedule_endpoint,
-    update_local_llm_runtime_config,
-    update_node_weight,
+    CollectorScheduleUpdateRequest, CopilotQueryRequest, CustomSignalIngestRequest,
+    ExportPptxRequest, InboundEmailWebhookRequest, LocalEmbedRequest, NoteUpdateRequest,
+    WeightUpdateRequest, create_local_embedding, export_executive_brief, export_pptx_deck,
+    get_apache_age_cypher_query, get_collector_packs_endpoint, get_graph,
+    get_local_llm_runtime_status, get_mcp_gateway_status, handle_mcp_jsonrpc_endpoint,
+    inbound_newsletter_webhook, ingest_custom_signal, list_user_integrations,
+    query_subgraph_copilot, register_mcp_server, run_public_enterprise_collectors,
+    save_consultant_note_and_sync_wikilinks, update_collector_schedule_endpoint,
+    update_local_llm_runtime_config, update_node_weight,
 )
 from mcp_gateway import MCPJsonRpcRequest, MCPPolicyViolationError, MCPServerDefinition  # noqa: E402
 from pptx import Presentation  # noqa: E402
@@ -66,14 +44,11 @@ async def run_verification() -> None:
         try:
             await _run_isolated_verification()
         finally:
-            if prev_db is None:
-                os.environ.pop("VECTRA_DATABASE_URL", None)
-            else:
-                os.environ["VECTRA_DATABASE_URL"] = prev_db
-            if prev_state is None:
-                os.environ.pop("VECTRA_STATE_FILE", None)
-            else:
-                os.environ["VECTRA_STATE_FILE"] = prev_state
+            for key, prev in (("VECTRA_DATABASE_URL", prev_db), ("VECTRA_STATE_FILE", prev_state)):
+                if prev is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = prev
             reset_engine()
 
 

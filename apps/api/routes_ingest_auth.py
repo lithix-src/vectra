@@ -15,19 +15,25 @@ from urllib.parse import urlencode
 import httpx
 from auth import coerce_tenant_context, get_auth_mode, resolve_tenant_context, verify_tenant_token
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
-from schemas import CollectorScheduleUpdateRequest, CustomSignalIngestRequest, InboundEmailWebhookRequest
+from routes_collectors import (
+    get_collector_packs_endpoint,
+    ingest_custom_signal,
+    router as collectors_router,
+    run_public_enterprise_collectors,
+    update_collector_schedule_endpoint,
+)
+from schemas import InboundEmailWebhookRequest
 from sqlalchemy import select
 from state_store import get_state_store
-from tasks import configure_collector_schedule, get_collector_schedule_status, run_collector_pack
 from vectra_db import KMSEnvelopeVault, TenantContext, UserIntegration, tenant_session
 from worker import (
     IngestItemPayload,
     cluster_and_attach_source_activity,
-    collect_public_enterprise_feeds_activity,
     refresh_x_oauth2_tokens_activity,
 )
 
 router = APIRouter()
+router.include_router(collectors_router)
 _PKCE_STATE_NAMESPACE = "pkce_states"
 _DEFAULT_X_REDIRECT_URI = "http://localhost:8000/api/auth/x/callback"
 
@@ -55,54 +61,6 @@ def _webhook_hmac_secret() -> bytes:
 def sign_inbound_webhook_payload(req: InboundEmailWebhookRequest) -> str:
     canonical = json.dumps(req.model_dump(), sort_keys=True, separators=(",", ":")).encode("utf-8")
     return hmac.new(_webhook_hmac_secret(), canonical, hashlib.sha256).hexdigest()
-
-
-@router.get("/api/collectors/packs")
-async def get_collector_packs_endpoint(
-    tenant: TenantContext = Depends(resolve_tenant_context),
-) -> Dict[str, Any]:
-    """Return curated Public Enterprise Intelligence collector packs and their worker schedules."""
-    _ = tenant
-    return get_collector_schedule_status()
-
-
-@router.post("/api/collectors/schedule")
-async def update_collector_schedule_endpoint(
-    req: CollectorScheduleUpdateRequest,
-    tenant_user_id: str = "erik",
-    tenant_org_id: str = "vectra-advisory",
-    tenant: TenantContext = Depends(resolve_tenant_context),
-) -> Dict[str, Any]:
-    """Configure collector pack polling interval and optionally trigger an immediate run."""
-    ctx = coerce_tenant_context(tenant, tenant_user_id, tenant_org_id)
-    try:
-        updated_sched = configure_collector_schedule(
-            req.pack_id, interval_minutes=req.interval_minutes, enabled=req.enabled
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-    run_result = None
-    if req.run_immediately:
-        run_result = await run_collector_pack(
-            pack_id=req.pack_id, owner_user_id=ctx.user_id, owner_org_id=ctx.org_id,
-            allow_live_http=req.allow_live_http,
-        )
-    return {"schedule": updated_sched, "run_result": run_result}
-
-
-@router.post("/api/collectors/run")
-async def run_public_enterprise_collectors(
-    collector_tier: str = "all",
-    tenant_user_id: str = "erik",
-    tenant_org_id: str = "vectra-advisory",
-    tenant: TenantContext = Depends(resolve_tenant_context),
-) -> Dict[str, Any]:
-    """Trigger Fortune 500 Eng Blogs, SEC EDGAR 10-K/8-K, and NIST/EU AI Act/FDA collectors."""
-    ctx = coerce_tenant_context(tenant, tenant_user_id, tenant_org_id)
-    return await collect_public_enterprise_feeds_activity(
-        collector_tier=collector_tier, owner_user_id=ctx.user_id
-    )
 
 
 @router.get("/api/integrations")
@@ -372,21 +330,16 @@ async def inbound_newsletter_webhook(
     }
 
 
-@router.post("/api/signals/ingest")
-async def ingest_custom_signal(
-    req: CustomSignalIngestRequest,
-    tenant_user_id: str = "erik",
-    tenant_org_id: str = "vectra-advisory",
-    tenant: TenantContext = Depends(resolve_tenant_context),
-) -> Dict[str, Any]:
-    """Ingest a custom interactive field signal and cluster into 14-day Canonical Nodes."""
-    ctx = coerce_tenant_context(tenant, tenant_user_id, tenant_org_id)
-    payload = IngestItemPayload(
-        title=req.title, exact_quote=req.exact_quote, direct_url=req.direct_url,
-        source_type=req.source_type, source_name=req.source_name, author_handle=req.author_handle,
-        authority_tier=req.authority_tier, provenance_license=req.provenance_license,
-        visibility=req.visibility, owner_user_id=ctx.user_id, owner_org_id=ctx.org_id,
-        industry_verticals=req.industry_verticals,
-    )
-    res = await cluster_and_attach_source_activity(payload)
-    return {"status": "ingested", "cluster_result": res}
+__all__ = [
+    "get_collector_packs_endpoint",
+    "inbound_newsletter_webhook",
+    "ingest_custom_signal",
+    "list_user_integrations",
+    "refresh_integration_credentials",
+    "router",
+    "run_public_enterprise_collectors",
+    "sign_inbound_webhook_payload",
+    "update_collector_schedule_endpoint",
+    "x_oauth2_pkce_callback",
+    "x_oauth2_pkce_connect",
+]
