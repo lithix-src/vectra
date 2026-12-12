@@ -4,9 +4,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import dynamic from "next/dynamic";
 import GraphMapOverlay from "@/components/GraphMapOverlay";
 import {
+  findGraphNodeAtPoint,
   installSpaciousGraphForces,
   paintGraphLinkLabel,
   paintGraphNode,
+  paintGraphNodePointerArea,
   RELATION_COLOR,
 } from "@/lib/graphCanvasHelpers";
 import {
@@ -52,6 +54,7 @@ export default function AssociativeGraphCanvas({
 }: AssociativeGraphCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const fgRef = useRef<any>(null);
+  const hasAutoFittedRef = useRef(false);
   const [dimensions, setDimensions] = useState({ width: 760, height: 560 });
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const [lassoRect, setLassoRect] = useState<{
@@ -106,6 +109,12 @@ export default function AssociativeGraphCanvas({
     fgRef.current?.zoomToFit?.(260, 86);
   }, []);
 
+  const handleEngineStop = useCallback(() => {
+    if (hasAutoFittedRef.current) return;
+    hasAutoFittedRef.current = true;
+    handleFitGraph();
+  }, [handleFitGraph]);
+
   const handleZoomStep = useCallback((factor: number) => {
     const fg = fgRef.current;
     if (!fg || typeof fg.zoom !== "function") return;
@@ -114,12 +123,18 @@ export default function AssociativeGraphCanvas({
   }, []);
 
   useEffect(() => {
+    hasAutoFittedRef.current = false;
     let fitTimer: ReturnType<typeof setTimeout> | null = null;
     let attempts = 0;
     const applyForces = (fg: any) => {
       installSpaciousGraphForces(fg);
       fg.d3ReheatSimulation?.();
-      fitTimer = setTimeout(() => fg.zoomToFit?.(240, 86), 450);
+      fitTimer = setTimeout(() => {
+        if (!hasAutoFittedRef.current) {
+          hasAutoFittedRef.current = true;
+          fg.zoomToFit?.(240, 86);
+        }
+      }, 450);
     };
 
     if (fgRef.current) {
@@ -160,6 +175,16 @@ export default function AssociativeGraphCanvas({
     return { neighborIds: nSet, neighborNodes: nodes.filter((n) => nSet.has(n.id)) };
   }, [selectedNodeId, edges, nodes]);
 
+  const focusNeighborCount = useMemo(() => {
+    if (!focusNodeId) return 0;
+    const nSet = new Set<string>();
+    for (const e of edges) {
+      if (e.source_node_id === focusNodeId) nSet.add(e.target_node_id);
+      if (e.target_node_id === focusNodeId) nSet.add(e.source_node_id);
+    }
+    return nSet.size;
+  }, [focusNodeId, edges]);
+
   const handleNodeClick = useCallback(
     (node: any) => {
       if (!node?.id) return;
@@ -170,6 +195,21 @@ export default function AssociativeGraphCanvas({
       onSelectNode(node.id);
     },
     [connectModeSourceId, activeRelationForLink, onCreateEdgeBetween, onSelectNode]
+  );
+
+  const handleBackgroundClick = useCallback(
+    (event: MouseEvent) => {
+      if (lassoModeActive || !containerRef.current || !fgRef.current) return;
+      if (typeof fgRef.current.screen2GraphCoords !== "function") return;
+      const rect = containerRef.current.getBoundingClientRect();
+      const sx = event.clientX - rect.left;
+      const sy = event.clientY - rect.top;
+      const coords = fgRef.current.screen2GraphCoords(sx, sy);
+      const scale = typeof fgRef.current.zoom === "function" ? fgRef.current.zoom() || 1 : 1;
+      const hitNode = findGraphNodeAtPoint(graphData.nodes as any[], coords.x, coords.y, scale);
+      if (hitNode) handleNodeClick(hitNode);
+    },
+    [lassoModeActive, graphData.nodes, handleNodeClick]
   );
 
   const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -237,9 +277,11 @@ export default function AssociativeGraphCanvas({
         enablePanInteraction={!lassoModeActive}
         cooldownTicks={90}
         d3VelocityDecay={0.32}
-        onEngineStop={handleFitGraph}
+        onEngineStop={handleEngineStop}
         onNodeClick={handleNodeClick}
+        onBackgroundClick={handleBackgroundClick}
         onNodeHover={(n: any) => setHoveredNodeId(n?.id || null)}
+        nodePointerAreaPaint={paintGraphNodePointerArea}
         linkCurvature={0.14}
         linkDirectionalArrowLength={5}
         linkDirectionalArrowRelPos={0.86}
@@ -281,6 +323,7 @@ export default function AssociativeGraphCanvas({
 
       <GraphMapOverlay
         focusNode={focusNode}
+        focusNeighborCount={focusNeighborCount}
         neighborNodes={neighborNodes}
         onZoomStep={handleZoomStep}
         onFitGraph={handleFitGraph}

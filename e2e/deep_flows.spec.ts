@@ -92,6 +92,45 @@ test.describe("VECTRA Deep Interactive UI Flows & Zero-Error Audit", () => {
       "Number = Signal Score"
     );
 
+    // Clicking rendered canvas nodes (outer circle + title pill) switches selection cleanly
+    await page.waitForTimeout(1400);
+    const canvasBox = await page.locator("#associative-graph-canvas-container canvas").first().boundingBox();
+    expect(canvasBox).not.toBeNull();
+    const detectedNodes = await page.evaluate(() => {
+      const c = document.querySelector("#associative-graph-canvas-container canvas") as HTMLCanvasElement | null;
+      const ctx = c?.getContext("2d");
+      if (!c || !ctx) return [] as Array<{ x: number; y: number }>;
+      const dpr = window.devicePixelRatio || 1;
+      const { data } = ctx.getImageData(0, 0, c.width, c.height);
+      const clusters: Array<{ x: number; y: number; n: number }> = [];
+      for (let y = 32; y < c.height - 48; y += 3) {
+        for (let x = 32; x < c.width - 32; x += 3) {
+          const i = (y * c.width + x) * 4;
+          if (data[i] > 210 && data[i + 1] > 215 && data[i + 2] > 220) {
+            const px = x / dpr, py = y / dpr;
+            const hit = clusters.find((cl) => Math.hypot(cl.x - px, cl.y - py) < 38);
+            if (!hit) clusters.push({ x: px, y: py, n: 1 });
+            else {
+              hit.x = (hit.x * hit.n + px) / (hit.n + 1);
+              hit.y = (hit.y * hit.n + py) / (hit.n + 1);
+              hit.n += 1;
+            }
+          }
+        }
+      }
+      return clusters.filter((cl) => cl.n >= 2).map((cl) => ({ x: Math.round(cl.x), y: Math.round(cl.y) }));
+    });
+    expect(detectedNodes.length).toBeGreaterThanOrEqual(2);
+    const clickedTitles = new Set<string>();
+    for (const [i, pt] of detectedNodes.slice(0, 3).entries()) {
+      await page.mouse.click(canvasBox!.x + pt.x + (i % 2 === 0 ? 12 : 0), canvasBox!.y + pt.y + (i % 2 === 0 ? 0 : 26));
+      await page.waitForTimeout(180);
+      await page.mouse.move(canvasBox!.x + 8, canvasBox!.y + 8);
+      await page.waitForTimeout(120);
+      clickedTitles.add((await page.locator("#map-node-inspector-badge span").first().innerText()).trim());
+    }
+    expect(clickedTitles.size).toBeGreaterThanOrEqual(2);
+
     // Drag resize handle to widen the Topics panel in Knowledge Map mode
     const leftRail = page.locator("#left-rail-snap-view");
     const resizeHandle = page.locator("#left-rail-resize-handle");

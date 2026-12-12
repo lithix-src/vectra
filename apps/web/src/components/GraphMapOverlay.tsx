@@ -6,6 +6,7 @@ import { CanonicalNodeItem } from "@/types/vectra";
 
 interface GraphMapOverlayProps {
   focusNode: CanonicalNodeItem | null;
+  focusNeighborCount: number;
   neighborNodes: CanonicalNodeItem[];
   onZoomStep: (factor: number) => void;
   onFitGraph: () => void;
@@ -14,6 +15,7 @@ interface GraphMapOverlayProps {
 
 export default function GraphMapOverlay({
   focusNode,
+  focusNeighborCount,
   neighborNodes,
   onZoomStep,
   onFitGraph,
@@ -34,7 +36,7 @@ export default function GraphMapOverlay({
             </span>
           </div>
           <div className="text-[10px] text-slate-400 leading-snug">
-            Score = Base + Verified Sources ({focusNode.sources.length}) + Links ({neighborNodes.length}) ×{" "}
+            Score = Base + Verified Sources ({focusNode.sources.length}) + Links ({focusNeighborCount}) ×{" "}
             {focusNode.consultant_weight.toFixed(1)}x Priority Weight
           </div>
         </div>

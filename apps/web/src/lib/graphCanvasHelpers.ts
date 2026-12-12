@@ -1,4 +1,4 @@
-import { RelationType } from "@/types/vectra";
+import type { RelationType } from "../types/vectra";
 
 export const RELATION_COLOR: Record<RelationType, string> = {
   ENABLES: "#38BDF8",
@@ -106,6 +106,97 @@ export function paintGraphLinkLabel(
   ctx.restore();
 }
 
+export function getGraphNodeRadius(node: any): number {
+  const score = Number(node?.composite_score || 80);
+  return Math.max(15, Math.min(22, 11.5 + Math.sqrt(score) * 0.44));
+}
+
+function getGraphNodeLabelMetrics(
+  node: any,
+  globalScale: number,
+  maxChars: number
+): { radius: number; shortTitle: string; labelFontSize: number; labelY: number } {
+  const radius = getGraphNodeRadius(node);
+  const title = String(node?.title || "");
+  const shortTitle = title.length > maxChars ? `${title.slice(0, maxChars - 1)}…` : title;
+  const labelFontSize = Math.min(11.5, Math.max(8.5, 10 / Math.max(0.8, globalScale)));
+  const labelY = (node?.y || 0) + radius + labelFontSize + 4;
+  return { radius, shortTitle, labelFontSize, labelY };
+}
+
+/**
+ * Paints the full interactive pointer hit-area on ForceGraph2D's offscreen shadow canvas,
+ * covering both the full score circle (with generous padding) and the title pill beneath it.
+ */
+export function paintGraphNodePointerArea(
+  node: any,
+  color: string,
+  ctx: CanvasRenderingContext2D,
+  globalScale: number
+): void {
+  if (typeof node?.x !== "number" || typeof node?.y !== "number") return;
+  const { radius, shortTitle, labelFontSize, labelY } = getGraphNodeLabelMetrics(
+    node,
+    globalScale,
+    30
+  );
+  ctx.save();
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = color;
+
+  // 1. Full circle hit zone (+6px tolerance halo around visible stroke)
+  ctx.beginPath();
+  ctx.arc(node.x, node.y, radius + 6, 0, 2 * Math.PI, false);
+  ctx.fill();
+
+  // 2. Full title pill hit zone + bridge to circle bottom so moving from circle to label stays active
+  ctx.font = `600 ${labelFontSize}px Inter, system-ui, sans-serif`;
+  const tw = ctx.measureText(shortTitle).width;
+  const pillTop = Math.min(node.y + radius, labelY - labelFontSize / 2 - 4);
+  const pillBottom = labelY + labelFontSize / 2 + 4;
+  ctx.fillRect(node.x - tw / 2 - 7, pillTop, tw + 14, pillBottom - pillTop);
+  ctx.restore();
+}
+
+/**
+ * Geometric hit-test fallback in graph coordinates for clicks that arrive before
+ * ForceGraph2D's throttled shadow canvas finishes repainting after a zoom/pan/fit.
+ */
+export function findGraphNodeAtPoint(
+  nodes: any[],
+  graphX: number,
+  graphY: number,
+  globalScale: number
+): any | null {
+  let bestNode: any = null;
+  let bestDist = Infinity;
+
+  for (const node of nodes) {
+    if (typeof node?.x !== "number" || typeof node?.y !== "number") continue;
+    const { radius, shortTitle, labelFontSize, labelY } = getGraphNodeLabelMetrics(
+      node,
+      globalScale,
+      30
+    );
+    const dist = Math.hypot(graphX - node.x, graphY - node.y);
+    const inCircle = dist <= radius + 6;
+    const approxWidth = Math.max(48, shortTitle.length * labelFontSize * 0.56);
+    const pillTop = Math.min(node.y + radius, labelY - labelFontSize / 2 - 4);
+    const pillBottom = labelY + labelFontSize / 2 + 4;
+    const inPill =
+      graphX >= node.x - approxWidth / 2 - 7 &&
+      graphX <= node.x + approxWidth / 2 + 7 &&
+      graphY >= pillTop &&
+      graphY <= pillBottom;
+
+    if ((inCircle || inPill) && dist < bestDist) {
+      bestDist = dist;
+      bestNode = node;
+    }
+  }
+  return bestNode;
+}
+
 export function paintGraphNode(
   node: any,
   ctx: CanvasRenderingContext2D,
@@ -119,9 +210,13 @@ export function paintGraphNode(
   }
 ): void {
   const score = Number(node.composite_score || 80);
-  const radius = Math.max(15, Math.min(22, 11.5 + Math.sqrt(score) * 0.44));
   const isSelected = node.id === opts.selectedNodeId;
   const isHovered = node.id === opts.hoveredNodeId;
+  const { radius, shortTitle, labelFontSize, labelY } = getGraphNodeLabelMetrics(
+    node,
+    globalScale,
+    isSelected || isHovered ? 34 : 23
+  );
   const isNeighbor = opts.neighborIds.has(node.id);
   const isLassoed = opts.lassoNodeIds.includes(node.id);
   const isConnectSource = node.id === opts.connectModeSourceId;
@@ -167,13 +262,8 @@ export function paintGraphNode(
   ctx.fillStyle = "#F8FAFC";
   ctx.fillText(String(Math.round(score)), node.x, node.y + radius * 0.2);
 
-  const maxChars = isSelected || isHovered ? 34 : 23;
-  const shortTitle =
-    node.title.length > maxChars ? `${node.title.slice(0, maxChars - 1)}…` : node.title;
-  const labelFontSize = Math.min(11.5, Math.max(8.5, 10 / Math.max(0.8, globalScale)));
   ctx.font = `${isSelected ? 600 : 500} ${labelFontSize}px Inter, system-ui, sans-serif`;
   const tw = ctx.measureText(shortTitle).width;
-  const labelY = node.y + radius + labelFontSize + 4;
 
   ctx.fillStyle = isSelected ? "rgba(14, 116, 144, 0.38)" : "rgba(15, 23, 42, 0.9)";
   ctx.fillRect(node.x - tw / 2 - 5, labelY - labelFontSize / 2 - 2.5, tw + 10, labelFontSize + 5);

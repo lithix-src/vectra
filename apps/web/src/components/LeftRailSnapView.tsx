@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Filter, Search, X } from "lucide-react";
 import LeftRailFiltersDrawer from "@/components/LeftRailFiltersDrawer";
 import SavedReportsLibraryList from "@/components/SavedReportsLibraryList";
@@ -98,12 +98,26 @@ export default function LeftRailSnapView({
 }: LeftRailSnapViewProps) {
   const [sortMode, setSortMode] = useState<KnowledgeSortMode>("ranked");
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const listRef = useRef<HTMLDivElement | null>(null);
   const sortedNodes = useMemo(() => sortKnowledgeNodes(nodes, sortMode), [nodes, sortMode]);
   const selectedModels = useMemo(
     () => resolveSelectedModels(activeModelContext, modelEcosystem?.all_models || []),
     [activeModelContext, modelEcosystem]
   );
   const hasActiveFilter = activeVertical !== "All Verticals" || activeModelContext.length > 0;
+
+  useEffect(() => {
+    if (libraryMode !== "topics" || !selectedNode?.id || !listRef.current) return;
+    const container = listRef.current;
+    const card = document.getElementById(`snap-node-card-${selectedNode.id}`);
+    if (!card || !container.contains(card)) return;
+    const cRect = container.getBoundingClientRect();
+    const cardRect = card.getBoundingClientRect();
+    if (cardRect.top < cRect.top || cardRect.bottom > cRect.bottom) {
+      const targetTop = container.scrollTop + (cardRect.top - cRect.top) - 8;
+      container.scrollTo({ top: Math.max(0, targetTop), behavior: "smooth" });
+    }
+  }, [selectedNode?.id, libraryMode]);
 
   return (
     <aside
@@ -260,6 +274,7 @@ export default function LeftRailSnapView({
 
       {/* 2. Clean, Uncluttered Topic or Saved Reports Feed */}
       <div
+        ref={listRef}
         id="left-library-scroll-list"
         data-lens={variantLens}
         className="flex-1 min-h-[160px] max-h-[210px] lg:min-h-0 lg:max-h-none overflow-y-auto overscroll-contain space-y-2 pr-1"

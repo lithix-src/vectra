@@ -234,7 +234,11 @@ export default function VectraAdvisoryWorkspace() {
               );
             }
           }}
-          onSelectNode={ws.setSelectedNodeId}
+          onSelectNode={(id) => {
+            ws.setActiveReportId(null);
+            setLibraryMode("topics");
+            ws.setSelectedNodeId(id);
+          }}
           onWeightCommit={ws.handleWeightCommit}
           onSaveNote={ws.handleSaveNoteAndSyncWikilinks}
           onScopeNeighborhood={ws.handleScopeNeighborhood}
