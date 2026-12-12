@@ -5,13 +5,16 @@ import {
   ArrowUp,
   CalendarCheck,
   ChevronUp,
+  Cpu,
   Layers,
   Plus,
   Scale,
   Sparkles,
   X,
 } from "lucide-react";
-import { CanonicalNodeItem } from "@/types/vectra";
+import ModelContextSelector from "@/components/ModelContextSelector";
+import { ModelPresetId } from "@/lib/modelEcosystem";
+import { CanonicalNodeItem, ModelEcosystemResponse } from "@/types/vectra";
 
 interface AgentPromptPreset {
   id: string;
@@ -50,6 +53,14 @@ interface AgenticWorkflowBarProps {
   lassoNodeIds: string[];
   copilotQuestion: string;
   copilotLoading: boolean;
+  modelEcosystem: ModelEcosystemResponse | null;
+  activeModelContext: string[];
+  activeModelPreset: ModelPresetId | "custom";
+  modelContextLabel: string;
+  modelRefreshing: boolean;
+  onSelectModelPreset: (preset: ModelPresetId) => void;
+  onToggleModelId: (modelId: string) => void;
+  onRefreshModelEcosystem: () => void;
   onSetCopilotQuestion: (q: string) => void;
   onRunAgentQuery: (questionOverride?: string) => void;
   onToggleLassoNode: (id: string) => void;
@@ -63,6 +74,14 @@ export default function AgenticWorkflowBar({
   lassoNodeIds,
   copilotQuestion,
   copilotLoading,
+  modelEcosystem,
+  activeModelContext,
+  activeModelPreset,
+  modelContextLabel,
+  modelRefreshing,
+  onSelectModelPreset,
+  onToggleModelId,
+  onRefreshModelEcosystem,
   onSetCopilotQuestion,
   onRunAgentQuery,
   onToggleLassoNode,
@@ -70,22 +89,23 @@ export default function AgenticWorkflowBar({
   onSelectNode,
 }: AgenticWorkflowBarProps) {
   const [scopeOpen, setScopeOpen] = useState(false);
+  const [modelOpen, setModelOpen] = useState(false);
   const scopeRef = useRef<HTMLDivElement>(null);
+  const modelRef = useRef<HTMLDivElement>(null);
 
   const selectedInScope = selectedNode
     ? scopedNodes.some((n) => n.id === selectedNode.id)
     : true;
 
   useEffect(() => {
-    if (!scopeOpen) return;
+    if (!scopeOpen && !modelOpen) return;
     const onOutside = (e: MouseEvent) => {
-      if (scopeRef.current && !scopeRef.current.contains(e.target as Node)) {
-        setScopeOpen(false);
-      }
+      if (scopeRef.current && !scopeRef.current.contains(e.target as Node)) setScopeOpen(false);
+      if (modelRef.current && !modelRef.current.contains(e.target as Node)) setModelOpen(false);
     };
     document.addEventListener("mousedown", onOutside);
     return () => document.removeEventListener("mousedown", onOutside);
-  }, [scopeOpen]);
+  }, [scopeOpen, modelOpen]);
 
   const renderPresetIcon = (kind: AgentPromptPreset["icon"]) => {
     if (kind === "compare") return <Scale className="w-3 h-3 text-sky-400" />;
@@ -186,6 +206,47 @@ export default function AgenticWorkflowBar({
                     <span>Add “{selectedNode.title.slice(0, 26)}…”</span>
                   </button>
                 )}
+              </div>
+            )}
+          </div>
+
+          {/* Compact Model Ecosystem Context Popover Pill */}
+          <div ref={modelRef} className="relative shrink-0">
+            <button
+              id="agent-model-context-btn"
+              type="button"
+              onClick={() => {
+                setModelOpen((v) => !v);
+                setScopeOpen(false);
+              }}
+              className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium flex items-center gap-1.5 transition ${
+                activeModelContext.length > 0
+                  ? activeModelPreset === "oss_top3"
+                    ? "bg-emerald-500/15 border-emerald-500/45 text-emerald-200"
+                    : "bg-amber-500/15 border-amber-500/45 text-amber-200"
+                  : "bg-[#090D14] hover:bg-slate-800 border-slate-800 text-slate-300"
+              }`}
+              title="Contextualize against Popular Business Models or Top 3 OSS Models"
+            >
+              <Cpu className="w-3 h-3 shrink-0" />
+              <span className="max-w-[125px] truncate">{modelContextLabel}</span>
+              <ChevronUp
+                className={`w-3 h-3 text-slate-500 transition ${modelOpen ? "rotate-180" : ""}`}
+              />
+            </button>
+
+            {modelOpen && (
+              <div className="absolute bottom-full left-0 mb-2 w-80 rounded-lg bg-[#101722] border border-slate-700/90 shadow-2xl p-3 z-50">
+                <ModelContextSelector
+                  compact
+                  ecosystem={modelEcosystem}
+                  activeModelIds={activeModelContext}
+                  activePreset={activeModelPreset}
+                  refreshing={modelRefreshing}
+                  onSelectPreset={onSelectModelPreset}
+                  onToggleModel={onToggleModelId}
+                  onRefresh={onRefreshModelEcosystem}
+                />
               </div>
             )}
           </div>

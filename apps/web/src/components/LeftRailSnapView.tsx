@@ -3,14 +3,17 @@
 import React, { useMemo, useState } from "react";
 import { Filter, Search, X } from "lucide-react";
 import LeftRailDrawers from "@/components/LeftRailDrawers";
+import ModelContextSelector from "@/components/ModelContextSelector";
 import SavedReportsLibraryList from "@/components/SavedReportsLibraryList";
 import TopicLibraryCard from "@/components/TopicLibraryCard";
 import { NodeContextMatchResult } from "@/lib/contextMatcher";
 import { KnowledgeSortMode, sortKnowledgeNodes } from "@/lib/knowledgeSort";
+import { ModelPresetId } from "@/lib/modelEcosystem";
 import { VERTICAL_LIST } from "@/lib/vectraDefaults";
 import {
   CanonicalNodeItem,
   CollectorPacksStatus,
+  ModelEcosystemResponse,
   SavedReportItem,
   UserIntegrationItem,
   VariantLens,
@@ -29,11 +32,19 @@ interface LeftRailSnapViewProps {
   activeVertical: string;
   variantLens: VariantLens;
   contextQuery: string;
+  modelEcosystem: ModelEcosystemResponse | null;
+  activeModelContext: string[];
+  activeModelPreset: ModelPresetId | "custom";
+  modelContextLabel: string;
+  modelRefreshing: boolean;
   integrations: UserIntegrationItem[];
   collectorStatus: CollectorPacksStatus | null;
   collectorBusyPackId: string | null;
   onSetLibraryMode: (mode: "topics" | "reports") => void;
   onChangeContextQuery: (q: string) => void;
+  onSelectModelPreset: (preset: ModelPresetId) => void;
+  onToggleModelId: (modelId: string) => void;
+  onRefreshModelEcosystem: () => void;
   onSelectNode: (id: string) => void;
   onOpenArticle: () => void;
   onSelectReport: (report: SavedReportItem) => void;
@@ -66,11 +77,19 @@ export default function LeftRailSnapView({
   activeVertical,
   variantLens,
   contextQuery,
+  modelEcosystem,
+  activeModelContext,
+  activeModelPreset,
+  modelContextLabel,
+  modelRefreshing,
   integrations,
   collectorStatus,
   collectorBusyPackId,
   onSetLibraryMode,
   onChangeContextQuery,
+  onSelectModelPreset,
+  onToggleModelId,
+  onRefreshModelEcosystem,
   onSelectNode,
   onOpenArticle,
   onSelectReport,
@@ -85,7 +104,7 @@ export default function LeftRailSnapView({
   const [sortMode, setSortMode] = useState<KnowledgeSortMode>("ranked");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const sortedNodes = useMemo(() => sortKnowledgeNodes(nodes, sortMode), [nodes, sortMode]);
-  const hasActiveFilter = activeVertical !== "All Verticals";
+  const hasActiveFilter = activeVertical !== "All Verticals" || activeModelContext.length > 0;
 
   return (
     <aside
@@ -162,6 +181,16 @@ export default function LeftRailSnapView({
               ? `${sortedNodes.length} matching topics`
               : `${nodes.length} of ${totalNodeCount} topics`}
           </span>
+          {activeModelContext.length > 0 && (
+            <button
+              type="button"
+              onClick={() => onSelectModelPreset("all")}
+              title="Click to clear active Model Context filter"
+              className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 hover:bg-emerald-500/25 truncate max-w-[140px]"
+            >
+              {modelContextLabel} ×
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-1.5">
@@ -229,6 +258,18 @@ export default function LeftRailSnapView({
                   );
                 })}
               </div>
+            </div>
+
+            <div className="pt-2 border-t border-slate-800/80">
+              <ModelContextSelector
+                ecosystem={modelEcosystem}
+                activeModelIds={activeModelContext}
+                activePreset={activeModelPreset}
+                refreshing={modelRefreshing}
+                onSelectPreset={onSelectModelPreset}
+                onToggleModel={onToggleModelId}
+                onRefresh={onRefreshModelEcosystem}
+              />
             </div>
 
             <div className="pt-2 border-t border-slate-800/80">

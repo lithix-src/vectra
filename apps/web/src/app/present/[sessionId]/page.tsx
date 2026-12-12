@@ -126,6 +126,7 @@ function BoardroomPresentationContent() {
           key_findings: sessionData.key_findings || [],
           risks: sessionData.risks || [],
           actions_90_day: sessionData.actions_90_day || [],
+          model_context: sessionData.model_context || [],
         },
       });
       const url = window.URL.createObjectURL(blob);

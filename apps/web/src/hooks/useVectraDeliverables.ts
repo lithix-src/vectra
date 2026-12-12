@@ -16,6 +16,7 @@ interface DeliverablesDeps {
   visibleNodes: CanonicalNodeItem[];
   activeVertical: string;
   variantLens: VariantLens;
+  activeModelContext: string[];
   lassoNodeIds: string[];
   activeReport?: SavedReportItem | null;
   setLassoNodeIds: Dispatch<SetStateAction<string[]>>;
@@ -43,6 +44,7 @@ export function useVectraDeliverables({
   visibleNodes,
   activeVertical,
   variantLens,
+  activeModelContext,
   lassoNodeIds,
   activeReport,
   setLassoNodeIds,
@@ -115,6 +117,7 @@ export function useVectraDeliverables({
           question: activeQuestion,
           variant_lens: variantLens,
           industry_vertical: activeVertical,
+          model_context: activeModelContext,
         },
       });
       setCopilotResponse(data);
@@ -173,6 +176,9 @@ export function useVectraDeliverables({
           actions_90_day: report
             ? report.synthesis.recommended_90_day_actions
             : copilotResponse?.recommended_90_day_actions || [],
+          model_context: report
+            ? report.model_context || []
+            : copilotResponse?.model_context || activeModelContext,
         },
       });
       const url = window.URL.createObjectURL(blob);
@@ -254,6 +260,9 @@ export function useVectraDeliverables({
           actions_90_day: report
             ? report.synthesis.recommended_90_day_actions
             : copilotResponse?.recommended_90_day_actions || [],
+          model_context: report
+            ? report.model_context || []
+            : copilotResponse?.model_context || activeModelContext,
         },
       });
       window.location.href = `/present/${session.session_id}`;

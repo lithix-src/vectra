@@ -13,6 +13,7 @@ import {
 interface ReportsHookDeps {
   activeVertical: string;
   variantLens: VariantLens;
+  activeModelContext: string[];
   triggerToast: (msg: string) => void;
 }
 
@@ -23,6 +24,7 @@ interface ReportsListPayload {
 export function useVectraReports({
   activeVertical,
   variantLens,
+  activeModelContext,
   triggerToast,
 }: ReportsHookDeps) {
   const [savedReports, setSavedReports] = useState<SavedReportItem[]>([]);
@@ -50,6 +52,7 @@ export function useVectraReports({
       prompt: string;
       nodeIds: string[];
       reportScheme?: ReportScheme;
+      modelContext?: string[];
       synthesis?: CopilotStructuredResponse | null;
     }): Promise<SavedReportItem | null> => {
       const prompt = opts.prompt.trim();
@@ -65,6 +68,7 @@ export function useVectraReports({
             variant_lens: variantLens,
             industry_vertical: activeVertical,
             node_ids: opts.nodeIds,
+            model_context: opts.modelContext ?? activeModelContext,
             synthesis: opts.synthesis || null,
           },
         });
@@ -79,7 +83,7 @@ export function useVectraReports({
         setReportSaving(false);
       }
     },
-    [activeVertical, variantLens, triggerToast]
+    [activeVertical, variantLens, activeModelContext, triggerToast]
   );
 
   const handleUpdateReport = useCallback(
@@ -91,6 +95,7 @@ export function useVectraReports({
         reportScheme?: ReportScheme;
         variantLens?: VariantLens;
         nodeIds?: string[];
+        modelContext?: string[];
         regenerate?: boolean;
       }
     ): Promise<SavedReportItem | null> => {
@@ -108,6 +113,7 @@ export function useVectraReports({
               report_scheme: patch.reportScheme,
               variant_lens: patch.variantLens,
               node_ids: patch.nodeIds,
+              model_context: patch.modelContext,
               regenerate: isRegen,
             },
           }

@@ -172,7 +172,8 @@ async def _run_isolated_verification() -> None:
     col_res = await run_public_enterprise_collectors(collector_tier="all", tenant_user_id="erik")
     assert col_res["items_processed"] == 3
     packs_meta = await get_collector_packs_endpoint()
-    assert len(packs_meta["packs"]) == 3
+    assert len(packs_meta["packs"]) == 4
+    assert any(p["id"] == "model_ecosystem_benchmarks" for p in packs_meta["packs"])
     sched_res = await update_collector_schedule_endpoint(
         CollectorScheduleUpdateRequest(pack_id="sec_edgar_8k", interval_minutes=15, enabled=True, run_immediately=True),
         tenant_user_id="erik",
@@ -270,7 +271,7 @@ async def _run_isolated_verification() -> None:
         tenant_user_id="erik",
         tenant_org_id="vectra-advisory",
     )
-    assert len(mcp_packs_res["result"]["content"][0]["json"]["packs"]) == 3
+    assert len(mcp_packs_res["result"]["content"][0]["json"]["packs"]) == 4
 
     mcp_preview_res = await handle_mcp_jsonrpc_endpoint(
         MCPJsonRpcRequest(

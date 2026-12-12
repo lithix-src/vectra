@@ -64,8 +64,10 @@ def build_rag_synthesis_prompts(
     eff_edges: List[Dict[str, Any]],
     eff_citations: List[Dict[str, Any]],
     eff_notes: List[str],
+    model_context_block: str = "",
+    model_context_label: str = "",
 ) -> Tuple[str, str]:
-    """Assemble scheme-aware system & user prompts strictly from verified MCP envelope payloads."""
+    """Assemble scheme-aware & model-context-aware prompts strictly from verified MCP envelope payloads."""
     scheme_key = report_scheme if report_scheme in SCHEME_PROMPT_GUIDANCE else detect_report_scheme(question)
     scheme_label = SCHEME_LABELS.get(scheme_key, "Executive Brief")
     scheme_directive = SCHEME_PROMPT_GUIDANCE.get(scheme_key, SCHEME_PROMPT_GUIDANCE["executive_brief"])
@@ -87,11 +89,21 @@ def build_rag_synthesis_prompts(
         for c in eff_citations[:12]
     )
     notes_context = "\n".join(f"- {note}" for note in eff_notes) or "None provided."
+    model_sys_clause = (
+        f" Active Model Ecosystem Context: {model_context_label}. Explicitly address deployment fit, unit TCO, and governance tradeoffs for these target models."
+        if model_context_label
+        else ""
+    )
+    model_user_section = (
+        f"\n=== ACTIVE MODEL ECOSYSTEM CONTEXT ({model_context_label}) ===\n{model_context_block}\n"
+        if model_context_block
+        else ""
+    )
 
     system_prompt = (
         "You are VECTRA Subgraph Co-Pilot, a local-only enterprise AI advisory strategist. "
         "Synthesize strictly from the provided canonical nodes, edges, primary citations, and field notes. "
-        f"Reporting Scheme: {scheme_label} ({scheme_key}). {scheme_directive} "
+        f"Reporting Scheme: {scheme_label} ({scheme_key}). {scheme_directive}{model_sys_clause} "
         "Write clear, scannable plain English (never output raw node IDs or dense wall-of-text paragraphs): "
         "1) executive_answer: 2-3 concise sentences directly answering the prompt under the requested scheme with concrete ROI/latency/compliance metrics; "
         "2) architectural_implications: 3-4 specific findings, each starting with the real canonical node name followed by a colon and the takeaway; "
@@ -102,7 +114,8 @@ def build_rag_synthesis_prompts(
     user_prompt = (
         f"Reporting Scheme: {scheme_label} ({scheme_key})\n"
         f"Active Variant Lens: {variant_lens} ({lens_label})\n"
-        f"Advisory Question: {question}\n\n"
+        f"Advisory Question: {question}\n"
+        f"{model_user_section}\n"
         f"=== LASSOED CANONICAL NODES ({len(eff_nodes)}) ===\n{nodes_context}\n\n"
         f"=== INCIDENT ASSOCIATIVE EDGES ({len(eff_edges)}) ===\n{edges_context}\n\n"
         f"=== VERIFIED PRIMARY CITATIONS ({len(eff_citations)}) ===\n{citations_context}\n\n"
@@ -182,12 +195,16 @@ def build_prompted_report_fallback(
     citations: List[Any],
     notes_included: List[str],
     explicit_scheme: str | None = None,
+    model_profiles: List[Any] | None = None,
+    model_context_label: str = "",
 ) -> Tuple[CopilotLLMGeneration, ReportSchemeLiteral, List[Dict[str, Any]], List[Any]]:
-    """Build a structured report whose thesis, findings, risks & 90-day plan reflect the exact prompt."""
+    """Build a structured report whose thesis, findings, risks & 90-day plan reflect the exact prompt and model context."""
     scheme = detect_report_scheme(question, explicit_scheme)
-    ranked_nodes = rank_nodes_for_prompt(selected_nodes, question)
+    model_terms = " ".join(kw for prof in (model_profiles or []) for kw in getattr(prof, "keywords", []))
+    ranking_query = f"{question} {model_terms}".strip()
+    ranked_nodes = rank_nodes_for_prompt(selected_nodes, ranking_query)
     ranked_citations = rank_citations_for_prompt(
-        citations, [str(n.get("title", "")) for n in ranked_nodes], question
+        citations, [str(n.get("title", "")) for n in ranked_nodes], ranking_query
     )
 
     pub_count = sum(1 for c in ranked_citations if c.provenance_license == "public")
@@ -287,6 +304,26 @@ def build_prompted_report_fallback(
         f"{n['title']}: {n['summary_contrarian']}"
         for n in ranked_nodes[:3]
     ]
+    if model_profiles:
+        names = ", ".join(p.name.split(" (")[0] for p in model_profiles[:3])
+        lead_model = model_profiles[0]
+        ctx_badge = model_context_label or names
+        exec_answer = (
+            f"[{ctx_badge}] {exec_answer} "
+            f"Model Context Fit: Benchmark {names} ({lead_model.deployment_footprint}) — {lead_model.cost_profile}."
+        )
+        findings = [
+            f"Model Ecosystem Context ({ctx_badge}): {lead_model.enterprise_strengths} ({lead_model.license})",
+            *findings[:3],
+        ]
+        risks = [
+            f"Model Governance ({lead_model.name.split(' (')[0]}): {lead_model.governance_tradeoffs}",
+            *risks[:2],
+        ]
+        actions = [
+            f"{actions[0]} Benchmark against {names}.",
+            *actions[1:],
+        ]
     gen = CopilotLLMGeneration(
         executive_answer=exec_answer,
         architectural_implications=findings,

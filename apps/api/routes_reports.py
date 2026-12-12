@@ -12,6 +12,7 @@ from typing import Any, Dict, List
 
 from auth import coerce_tenant_context, resolve_tenant_context
 from fastapi import APIRouter, Depends, HTTPException, Query
+from model_ecosystem import get_model_ecosystem, resolve_model_context_profiles
 from report_synthesis import detect_report_scheme
 from routes_copilot_deliverables import run_copilot_synthesis_for_tenant
 from schemas import CopilotQueryRequest, SaveReportRequest, UpdateReportRequest
@@ -71,6 +72,7 @@ async def create_saved_report(
         raise HTTPException(status_code=400, detail="Report prompt cannot be empty.")
 
     scheme = detect_report_scheme(prompt, req.report_scheme)
+    _, normalized_models, _ = resolve_model_context_profiles(req.model_context, get_model_ecosystem(ctx))
     if req.synthesis is not None:
         synthesis_payload = req.synthesis.model_dump()
     else:
@@ -80,6 +82,7 @@ async def create_saved_report(
                 question=prompt,
                 variant_lens=req.variant_lens,
                 industry_vertical=req.industry_vertical,
+                model_context=normalized_models,
             ),
             ctx=ctx,
             explicit_scheme=scheme,
@@ -96,6 +99,7 @@ async def create_saved_report(
         "variant_lens": req.variant_lens,
         "industry_vertical": req.industry_vertical,
         "node_ids": list(req.node_ids),
+        "model_context": normalized_models,
         "created_at": now_iso,
         "updated_at": now_iso,
         "owner_user_id": ctx.user_id,
@@ -148,6 +152,9 @@ async def update_saved_report(
         updated["industry_vertical"] = req.industry_vertical
     if req.node_ids is not None:
         updated["node_ids"] = list(req.node_ids)
+    if req.model_context is not None:
+        _, norm_models, _ = resolve_model_context_profiles(req.model_context, get_model_ecosystem(ctx))
+        updated["model_context"] = norm_models
     prompt_updated = bool(req.prompt is not None and req.prompt.strip())
     if req.report_scheme is not None:
         updated["report_scheme"] = detect_report_scheme(
@@ -172,6 +179,7 @@ async def update_saved_report(
                 question=str(updated["prompt"]),
                 variant_lens=updated["variant_lens"],
                 industry_vertical=str(updated.get("industry_vertical", "All Verticals")),
+                model_context=list(updated.get("model_context") or []),
             ),
             ctx=ctx,
             explicit_scheme=updated["report_scheme"],

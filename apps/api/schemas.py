@@ -71,6 +71,7 @@ class CopilotStructuredResponse(BaseModel):
     mcp_mediated: bool = True
     mcp_tools_invoked: List[str] = Field(default_factory=list)
     mcp_audit_ids: List[str] = Field(default_factory=list)
+    model_context: List[str] = Field(default_factory=list)
     latency_ms: float = 0.0
 
 
@@ -83,6 +84,7 @@ class CopilotQueryRequest(BaseModel):
     question: str
     variant_lens: VariantLensLiteral = "c_suite"
     industry_vertical: str = "All Verticals"
+    model_context: List[str] = Field(default_factory=list)
 
 
 ReportSchemeLiteral = Literal[
@@ -106,6 +108,7 @@ class CreatePresentationSessionRequest(BaseModel):
     key_findings: List[str] = Field(default_factory=list)
     risks: List[str] = Field(default_factory=list)
     actions_90_day: List[str] = Field(default_factory=list)
+    model_context: List[str] = Field(default_factory=list)
 
 
 class ExportPptxRequest(BaseModel):
@@ -119,6 +122,7 @@ class ExportPptxRequest(BaseModel):
     key_findings: List[str] = Field(default_factory=list)
     risks: List[str] = Field(default_factory=list)
     actions_90_day: List[str] = Field(default_factory=list)
+    model_context: List[str] = Field(default_factory=list)
 
 
 class SaveReportRequest(BaseModel):
@@ -128,6 +132,7 @@ class SaveReportRequest(BaseModel):
     variant_lens: VariantLensLiteral = "c_suite"
     industry_vertical: str = "All Verticals"
     node_ids: List[str] = Field(default_factory=list)
+    model_context: List[str] = Field(default_factory=list)
     synthesis: CopilotStructuredResponse | None = None
 
 
@@ -138,6 +143,7 @@ class UpdateReportRequest(BaseModel):
     variant_lens: VariantLensLiteral | None = None
     industry_vertical: str | None = None
     node_ids: List[str] | None = None
+    model_context: List[str] | None = None
     regenerate: bool = False
 
 

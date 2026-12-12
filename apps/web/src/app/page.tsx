@@ -120,11 +120,19 @@ export default function VectraAdvisoryWorkspace() {
           activeVertical={ws.activeVertical}
           variantLens={ws.variantLens}
           contextQuery={ws.contextQuery}
+          modelEcosystem={ws.modelEcosystem}
+          activeModelContext={ws.activeModelContext}
+          activeModelPreset={ws.activeModelPreset}
+          modelContextLabel={ws.modelContextLabel}
+          modelRefreshing={ws.modelRefreshing}
           integrations={ws.integrations}
           collectorStatus={ws.collectorStatus}
           collectorBusyPackId={ws.collectorBusyPackId}
           onSetLibraryMode={setLibraryMode}
           onChangeContextQuery={ws.setContextQuery}
+          onSelectModelPreset={ws.handleSelectModelPreset}
+          onToggleModelId={ws.handleToggleModelId}
+          onRefreshModelEcosystem={() => ws.handleRefreshModelEcosystem(true)}
           onSelectNode={(id) => {
             ws.setActiveReportId(null);
             ws.setSelectedNodeId(id);
@@ -262,6 +270,7 @@ export default function VectraAdvisoryWorkspace() {
               title,
               prompt: ws.lastExecutedQuestion || ws.copilotQuestion || title,
               nodeIds: scopedNodes.map((n) => n.id),
+              modelContext: ws.copilotResponse?.model_context ?? ws.activeModelContext,
               synthesis: ws.copilotResponse,
             });
             if (saved) {
@@ -284,6 +293,14 @@ export default function VectraAdvisoryWorkspace() {
         lassoNodeIds={ws.lassoNodeIds}
         copilotQuestion={ws.copilotQuestion}
         copilotLoading={ws.copilotLoading}
+        modelEcosystem={ws.modelEcosystem}
+        activeModelContext={ws.activeModelContext}
+        activeModelPreset={ws.activeModelPreset}
+        modelContextLabel={ws.modelContextLabel}
+        modelRefreshing={ws.modelRefreshing}
+        onSelectModelPreset={ws.handleSelectModelPreset}
+        onToggleModelId={ws.handleToggleModelId}
+        onRefreshModelEcosystem={() => ws.handleRefreshModelEcosystem(true)}
         onSetCopilotQuestion={ws.setCopilotQuestion}
         onRunAgentQuery={handleAgentWorkflowRun}
         onToggleLassoNode={ws.handleToggleLassoNode}

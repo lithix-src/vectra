@@ -12,6 +12,14 @@ import {
   sortKnowledgeNodes,
 } from "../src/lib/knowledgeSort.ts";
 import {
+  applyModelPreset,
+  detectActiveModelPreset,
+  evaluateModelContextFit,
+  formatModelContextLabel,
+  resolveSelectedModels,
+  toggleModelSelection,
+} from "../src/lib/modelEcosystem.ts";
+import {
   deriveReportTitle,
   filterSavedReports,
   removeSavedReport,
@@ -19,6 +27,7 @@ import {
 } from "../src/lib/savedReports.ts";
 import type {
   CanonicalNodeItem,
+  ModelEcosystemProfile,
   NodeSourceItem,
   SavedBriefItem,
   SavedReportItem,
@@ -239,4 +248,57 @@ test("savedReports: derives titles, filters by query, and upserts/removes non-mu
     removeSavedReport(list, "r-2").map((r) => r.report_id),
     ["r-1"]
   );
+});
+
+test("modelEcosystem: resolves Business + Top 3 OSS presets, labels, toggles, and node fit", () => {
+  const mkProfile = (
+    id: string,
+    name: string,
+    category: "business" | "oss_top3",
+    rank: number,
+    keywords: string[]
+  ): ModelEcosystemProfile => ({
+    id,
+    name,
+    vendor: "Vendor",
+    category,
+    rank,
+    license: category === "business" ? "Commercial API" : "Apache 2.0",
+    deployment_footprint: "Cloud / Local",
+    enterprise_strengths: "Enterprise benchmark",
+    governance_tradeoffs: "Governance review",
+    cost_profile: "Competitive TCO",
+    keywords,
+    release_feed_url: "",
+    latest_signal: "Verified",
+    updated_at: "2026-12-01T00:00:00Z",
+  });
+
+  const catalog: ModelEcosystemProfile[] = [
+    mkProfile("openai-gpt", "OpenAI GPT (GPT-4.1)", "business", 1, ["openai", "kyc"]),
+    mkProfile("anthropic-claude", "Anthropic Claude (Sonnet 4)", "business", 2, ["claude", "mcp"]),
+    mkProfile("google-gemini", "Google Gemini (2.5 Pro)", "business", 3, ["gemini", "rag"]),
+    mkProfile("oss-qwen", "Qwen (Qwen3)", "oss_top3", 1, ["qwen", "vllm"]),
+    mkProfile("oss-deepseek", "DeepSeek (R1)", "oss_top3", 2, ["deepseek", "kv-cache"]),
+    mkProfile("oss-llama", "Meta Llama (Llama 4)", "oss_top3", 3, ["llama", "on-prem"]),
+  ];
+
+  const ossIds = applyModelPreset("oss_top3", catalog);
+  assert.deepEqual(ossIds, ["oss-qwen", "oss-deepseek", "oss-llama"]);
+  const ossSelected = resolveSelectedModels(ossIds, catalog);
+  assert.equal(detectActiveModelPreset(ossSelected, catalog), "oss_top3");
+  assert.equal(formatModelContextLabel(ossSelected, catalog), "Top 3 OSS");
+
+  const toggled = toggleModelSelection(ossIds, "oss-llama");
+  assert.deepEqual(toggled, ["oss-qwen", "oss-deepseek"]);
+  assert.equal(
+    formatModelContextLabel(resolveSelectedModels(toggled, catalog), catalog),
+    "#1 Qwen + #2 DeepSeek"
+  );
+
+  const vllmNode = makeNode("n-vllm", "Disaggregated vLLM & KV-Cache Routing", 200, []);
+  const fit = evaluateModelContextFit(vllmNode, ossSelected);
+  assert.equal(fit.matches, true);
+  assert.ok(fit.score >= 2);
+  assert.ok(fit.matchedLabels.includes("#1 Qwen"));
 });

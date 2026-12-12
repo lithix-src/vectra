@@ -45,6 +45,7 @@
 1. **`f500_ai_capex`**: Fortune 500 Engineering & AI CapEx Telemetry (Netflix, Stripe engineering feeds).
 2. **`sec_edgar_8k`**: SEC EDGAR Form 10-K / 8-K AI Operational Disclosures (compliant `SEC_EDGAR_USER_AGENT`).
 3. **`nist_eu_ai_act`**: NIST AI RMF / EU AI Act Annex IV / OCC SR 11-7 regulatory feeds.
+4. **`model_ecosystem_benchmarks`**: Keyless public release feeds tracking Popular Business Models & Top 3 OSS Models (#1 Qwen, #2 DeepSeek, #3 Meta Llama).
 
 ---
 

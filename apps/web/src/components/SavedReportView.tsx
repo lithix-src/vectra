@@ -140,6 +140,14 @@ export default function SavedReportView({
             <span className="text-[11px] font-mono text-slate-500">
               {report.synthesis.citations_used.length} citations
             </span>
+            {report.model_context && report.model_context.length > 0 && (
+              <span
+                id="saved-report-model-context-badge"
+                className="text-[10.5px] font-medium px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-200 border border-amber-500/35"
+              >
+                Models: {report.model_context.join(", ")}
+              </span>
+            )}
           </div>
 
           <input

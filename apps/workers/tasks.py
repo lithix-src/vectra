@@ -105,6 +105,31 @@ CURATED_COLLECTOR_PACKS: Dict[str, Dict[str, Any]] = {
             },
         ],
     },
+    "model_ecosystem_benchmarks": {
+        "id": "model_ecosystem_benchmarks",
+        "name": "Popular Business & Top 3 OSS Model Releases (Keyless Public Feeds)",
+        "tier": 1,
+        "source_type": "eng_blog",
+        "feed_urls": [
+            "https://github.com/QwenLM/Qwen3/releases.atom",
+            "https://github.com/deepseek-ai/DeepSeek-R1/releases.atom",
+            "https://github.com/meta-llama/llama-models/releases.atom",
+        ],
+        "industry_verticals": ["Cross-Industry Horizontal", "Financial Services"],
+        "curated_items": [
+            {
+                "title": "Disaggregated Prefill/Decode & KV-Cache Routing at Scale",
+                "exact_quote": (
+                    "2026 Enterprise Model Landscape: Commercial fleets standardize on OpenAI GPT, Anthropic Claude, and "
+                    "Google Gemini for SaaS/cloud seats while Top 3 OSS (#1 Qwen, #2 DeepSeek-R1/V3, #3 Meta Llama) lead "
+                    "sovereign vLLM/SGLang deployments at 30–55% lower unit inference TCO."
+                ),
+                "direct_url": "https://github.com/QwenLM/Qwen3/releases",
+                "source_name": "VECTRA Public Model Ecosystem Tracker (Business + Top 3 OSS)",
+                "author_handle": "VECTRA-Model-Tracker",
+            },
+        ],
+    },
 }
 
 

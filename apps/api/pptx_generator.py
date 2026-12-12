@@ -101,6 +101,7 @@ def build_subgraph_pptx(
     key_findings: List[str] | None = None,
     risks: List[str] | None = None,
     actions_90_day: List[str] | None = None,
+    model_context_label: str | None = None,
     tenant_label: str = "VECTRA Advisory OS",
 ) -> bytes:
     prs = Presentation()
@@ -109,6 +110,7 @@ def build_subgraph_pptx(
     blank_layout = prs.slide_layouts[6]
     now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     scheme_tag = f"  |  {report_scheme.replace('_', ' ').upper()}" if report_scheme else ""
+    model_tag = f"  |  MODELS: {model_context_label}" if model_context_label else ""
 
     # =========================================================================
     # SLIDE 1: Title & Executive Advisory Readout Overview
@@ -128,7 +130,7 @@ def build_subgraph_pptx(
     _style_p(ttf.paragraphs[0], deck_title, 32, TEXT_PRIMARY, bold=True)
     _style_p(
         ttf.add_paragraph(),
-        f"Industry Scope: {industry_filter}   •   Canonical Nodes: {len(nodes)}   •   Associative Links: {len(edges)}   •   Generated: {now_str}",
+        f"Industry Scope: {industry_filter}{model_tag}   •   Nodes: {len(nodes)}   •   Links: {len(edges)}   •   {now_str}",
         12.5,
         TEXT_MUTED,
     )
@@ -167,7 +169,7 @@ def build_subgraph_pptx(
     _add_header(
         s2,
         "1. EXECUTIVE THESIS & REPORT KEY FINDINGS",
-        f"Active Variant Lens: {variant_lens.upper()}{scheme_tag}  |  Ranked by Real-Time Composite Score",
+        f"Active Variant Lens: {variant_lens.upper()}{scheme_tag}{model_tag}",
     )
 
     body_box = s2.shapes.add_textbox(Inches(0.6), Inches(1.3), Inches(12.1), Inches(5.8))

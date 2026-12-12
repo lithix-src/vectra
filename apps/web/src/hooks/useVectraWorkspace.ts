@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useVectraDeliverables } from "@/hooks/useVectraDeliverables";
+import { useVectraModelEcosystem } from "@/hooks/useVectraModelEcosystem";
 import { useVectraReports } from "@/hooks/useVectraReports";
 import { useVectraRuntimeActions } from "@/hooks/useVectraRuntimeActions";
 import { getErrorMessage, vectraFetch } from "@/lib/apiClient";
@@ -10,6 +11,7 @@ import {
   getNodeAssociations,
   NodeContextMatchResult,
 } from "@/lib/contextMatcher";
+import { evaluateModelContextFit } from "@/lib/modelEcosystem";
 import {
   AssociativeEdgeItem,
   CanonicalNodeItem,
@@ -63,6 +65,8 @@ export function useVectraWorkspace() {
     setTimeout(() => setStatusToast((prev) => (prev === msg ? null : prev)), 4500);
   }, []);
 
+  const modelCtx = useVectraModelEcosystem(triggerToast);
+
   const fetchWorkspaceData = useCallback(
     async (verticalOverride?: string, preserveSelection = true) => {
       const targetVert = verticalOverride ?? activeVertical;
@@ -110,15 +114,25 @@ export function useVectraWorkspace() {
 
   const visibleNodes = useMemo(() => {
     const matched = nodes.filter((n) => nodeMatchMap[n.id]?.matchesExpression);
-    if (contextQuery.trim()) {
-      return [...matched].sort(
+    const modelSelected = modelCtx.selectedModelProfiles;
+    const pool =
+      modelSelected.length > 0
+        ? (() => {
+            const fits = matched.filter((n) => evaluateModelContextFit(n, modelSelected).matches);
+            return fits.length > 0 ? fits : matched;
+          })()
+        : matched;
+    if (contextQuery.trim() || modelSelected.length > 0) {
+      return [...pool].sort(
         (a, b) =>
           (nodeMatchMap[b.id]?.matchScore || 0) - (nodeMatchMap[a.id]?.matchScore || 0) ||
+          evaluateModelContextFit(b, modelSelected).score -
+            evaluateModelContextFit(a, modelSelected).score ||
           b.composite_score - a.composite_score
       );
     }
-    return matched;
-  }, [nodes, nodeMatchMap, contextQuery]);
+    return pool;
+  }, [nodes, nodeMatchMap, contextQuery, modelCtx.selectedModelProfiles]);
 
   const visibleEdges = useMemo(() => {
     const idSet = new Set(visibleNodes.map((n) => n.id));
@@ -151,6 +165,7 @@ export function useVectraWorkspace() {
   const reports = useVectraReports({
     activeVertical,
     variantLens,
+    activeModelContext: modelCtx.activeModelContext,
     triggerToast,
   });
   const deliverables = useVectraDeliverables({
@@ -158,6 +173,7 @@ export function useVectraWorkspace() {
     visibleNodes,
     activeVertical,
     variantLens,
+    activeModelContext: modelCtx.activeModelContext,
     lassoNodeIds,
     activeReport: reports.activeReport,
     setLassoNodeIds,
@@ -172,6 +188,7 @@ export function useVectraWorkspace() {
     fetchWorkspaceData("All Verticals", false);
     runtime.fetchLocalLLMStatus();
     runtime.fetchCollectorPacks();
+    modelCtx.fetchModelEcosystem();
     deliverables.fetchBriefHistory();
     reports.fetchSavedReports();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -310,6 +327,7 @@ export function useVectraWorkspace() {
     fetchWorkspaceData, handleVerticalChange, handleWeightCommit,
     handleSaveNoteAndSyncWikilinks, handleCreateEdgeBetween, handleUpdateLassoNodes,
     handleToggleLassoNode, handleScopeNeighborhood, handleQuickLassoSubgraph,
+    ...modelCtx,
     ...reports,
     ...deliverables,
     ...runtime,

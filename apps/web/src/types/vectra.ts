@@ -207,6 +207,8 @@ export interface PresentationSessionData {
   key_findings?: string[];
   risks?: string[];
   actions_90_day?: string[];
+  model_context?: string[];
+  model_context_label?: string | null;
   created_at: string;
   nodes: CanonicalNodeItem[];
   edges: AssociativeEdgeItem[];
@@ -227,6 +229,7 @@ export interface CopilotStructuredResponse {
   mcp_mediated?: boolean;
   mcp_tools_invoked?: string[];
   mcp_audit_ids?: string[];
+  model_context?: string[];
   latency_ms?: number;
 }
 
@@ -256,7 +259,41 @@ export interface SavedReportItem {
   variant_lens: VariantLens;
   industry_vertical: string;
   node_ids: string[];
+  model_context?: string[];
   created_at: string;
   updated_at: string;
   synthesis: CopilotStructuredResponse;
+}
+
+export type ModelEcosystemCategory = "business" | "oss_top3";
+
+export interface ModelEcosystemProfile {
+  id: string;
+  name: string;
+  vendor: string;
+  category: ModelEcosystemCategory;
+  rank: number;
+  license: string;
+  deployment_footprint: string;
+  enterprise_strengths: string;
+  governance_tradeoffs: string;
+  cost_profile: string;
+  keywords: string[];
+  release_feed_url: string;
+  latest_signal: string;
+  updated_at: string;
+}
+
+export interface ModelEcosystemPreset {
+  id: "all" | "business_popular" | "oss_top3";
+  label: string;
+  description: string;
+}
+
+export interface ModelEcosystemResponse {
+  presets: ModelEcosystemPreset[];
+  business_models: ModelEcosystemProfile[];
+  oss_top3_models: ModelEcosystemProfile[];
+  all_models: ModelEcosystemProfile[];
+  sovereign_runtime_note: string;
 }

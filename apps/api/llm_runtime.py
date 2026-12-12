@@ -211,6 +211,8 @@ async def generate_local_rag_synthesis(
     fallback_generation: CopilotLLMGeneration,
     mcp_envelope: Any = None,
     report_scheme: str | None = None,
+    model_context_block: str = "",
+    model_context_label: str = "",
     config: LocalLLMConfig | None = None,
 ) -> Dict[str, Any]:
     """Execute grammar-constrained Subgraph RAG synthesis against local Ollama / LiteLLM / vLLM / llama.cpp."""
@@ -252,6 +254,8 @@ async def generate_local_rag_synthesis(
         eff_edges=eff_edges,
         eff_citations=eff_citations,
         eff_notes=eff_notes,
+        model_context_block=model_context_block,
+        model_context_label=model_context_label,
     )
 
     try:

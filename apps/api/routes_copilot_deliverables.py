@@ -11,6 +11,11 @@ from fastapi.responses import Response
 from graph_service import build_rls_graph_payload
 from llm_runtime import CopilotLLMGeneration, generate_local_rag_synthesis
 from mcp_tools import mcp_gateway
+from model_ecosystem import (
+    format_model_context_guidance,
+    get_model_ecosystem,
+    resolve_model_context_profiles,
+)
 from pptx_generator import build_subgraph_pptx
 from report_synthesis import build_prompted_report_fallback
 from routes_briefs import save_brief_to_history
@@ -57,6 +62,11 @@ async def run_copilot_synthesis_for_tenant(
         for note in mcp_envelope.payload["notes"]
     ]
 
+    model_profiles, normalized_models, model_label = resolve_model_context_profiles(
+        req.model_context, get_model_ecosystem(ctx)
+    )
+    model_guidance = format_model_context_guidance(model_profiles)
+
     fallback_gen, detected_scheme, ranked_nodes, ranked_citations = build_prompted_report_fallback(
         question=req.question,
         variant_lens=req.variant_lens,
@@ -64,6 +74,8 @@ async def run_copilot_synthesis_for_tenant(
         citations=citations,
         notes_included=notes_included,
         explicit_scheme=explicit_scheme,
+        model_profiles=model_profiles,
+        model_context_label=model_label if model_profiles else "",
     )
 
     rag_result = await generate_local_rag_synthesis(
@@ -77,6 +89,8 @@ async def run_copilot_synthesis_for_tenant(
         fallback_generation=fallback_gen,
         mcp_envelope=mcp_envelope,
         report_scheme=detected_scheme,
+        model_context_block=model_guidance,
+        model_context_label=model_label if model_profiles else "",
     )
     gen: CopilotLLMGeneration = rag_result["generation"]
 
@@ -95,6 +109,7 @@ async def run_copilot_synthesis_for_tenant(
         mcp_mediated=True,
         mcp_tools_invoked=mcp_envelope.tools_invoked,
         mcp_audit_ids=mcp_envelope.audit_ids,
+        model_context=normalized_models,
         latency_ms=rag_result["latency_ms"],
     )
     if record_history:
@@ -137,6 +152,9 @@ async def create_presentation_session(
         e for e in graph["edges"] if e["source_node_id"] in node_ids_set and e["target_node_id"] in node_ids_set
     ]
 
+    model_profiles, normalized_models, model_label = resolve_model_context_profiles(
+        req.model_context, get_model_ecosystem(ctx)
+    )
     session_id = f"boardroom-{uuid.uuid4().hex[:16]}"
     payload = {
         "session_id": session_id,
@@ -151,6 +169,8 @@ async def create_presentation_session(
         "key_findings": list(req.key_findings),
         "risks": list(req.risks),
         "actions_90_day": list(req.actions_90_day),
+        "model_context": normalized_models,
+        "model_context_label": model_label if model_profiles else None,
         "created_at": datetime.now(timezone.utc).isoformat(),
         "nodes": nodes,
         "edges": edges,
@@ -193,6 +213,9 @@ async def export_pptx_deck(
         e for e in graph["edges"] if e["source_node_id"] in node_ids_set and e["target_node_id"] in node_ids_set
     ]
 
+    model_profiles, _, model_label = resolve_model_context_profiles(
+        req.model_context, get_model_ecosystem(ctx)
+    )
     pptx_bytes = build_subgraph_pptx(
         deck_title=req.deck_title,
         variant_lens=req.variant_lens,
@@ -205,6 +228,7 @@ async def export_pptx_deck(
         key_findings=req.key_findings,
         risks=req.risks,
         actions_90_day=req.actions_90_day,
+        model_context_label=model_label if model_profiles else None,
         tenant_label=f"{ctx.user_id}@{ctx.org_id}",
     )
     filename = f"VECTRA_Executive_Readout_{req.variant_lens.upper()}.pptx"
@@ -231,6 +255,9 @@ async def export_executive_brief(
     selected_set = set(req.node_ids)
     nodes = [n for n in graph["nodes"] if n["id"] in selected_set] if selected_set else graph["nodes"][:5]
 
+    model_profiles, _, model_label = resolve_model_context_profiles(
+        req.model_context, get_model_ecosystem(ctx)
+    )
     now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     lines: List[str] = [
         f"# VECTRA Executive Advisory Memorandum — {req.deck_title}",
@@ -238,6 +265,7 @@ async def export_executive_brief(
         f"- **Title**: {req.deck_title}",
         f"- **Variant Lens**: `{req.variant_lens.upper()}`",
         f"- **Industry Scope**: {req.industry_vertical}",
+        *([f"- **Model Ecosystem Context**: {model_label}"] if model_profiles else []),
         f"- **Timestamp**: {now_iso}",
         f"- **Tenant RLS Scope**: `{ctx.user_id}@{ctx.org_id}` (`rls_active=True`)",
         "",

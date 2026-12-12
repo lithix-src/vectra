@@ -43,6 +43,14 @@ export default function BoardroomReportSummary({ sessionData }: BoardroomReportS
               {schemeInfo.label}
             </span>
           )}
+          {(sessionData.model_context_label || (sessionData.model_context && sessionData.model_context.length > 0)) && (
+            <span
+              id="boardroom-model-context-badge"
+              className="text-[11px] font-medium px-2.5 py-0.5 rounded-full border bg-amber-500/15 text-amber-200 border-amber-500/35"
+            >
+              {sessionData.model_context_label || sessionData.model_context?.join(", ")}
+            </span>
+          )}
         </div>
         {prompt && (
           <span
