@@ -10,7 +10,8 @@
 3. [Multi-Tenant Row-Level Security (RLS) Isolation](#3-multi-tenant-row-level-security-rls-isolation)
 4. [AES-256-GCM KMS Envelope Vault & Per-Tenant HKDF-SHA256](#4-aes-256-gcm-kms-envelope-vault--per-tenant-hkdf-sha256)
 5. [Canonical Embedding, Cosine Clustering & Composite Score Math](#5-canonical-embedding-cosine-clustering--composite-score-math)
-6. [Verification Commands (`mise` / `uv`)](#6-verification-commands-mise--uv)
+6. [Apache AGE Property Graph (`vectra_knowledge_graph`) Usage](#6-apache-age-property-graph-vectra_knowledge_graph-usage)
+7. [Verification Commands (`mise` / `uv`)](#7-verification-commands-mise--uv)
 
 ---
 
@@ -22,6 +23,7 @@
 | [`sql/init_extensions_and_rls.sql`](./sql/init_extensions_and_rls.sql) | `ENABLE` + `FORCE ROW LEVEL SECURITY` + `vectra_app` | PostgreSQL 17 idempotent DDL enabling `uuid-ossp`, `vector`, `age`, non-superuser `vectra_app` (`NOBYPASSRLS`) role, and all 5 `VARCHAR(64)`-keyed tables + RLS policies. |
 | [`vectra_db/models.py`](./vectra_db/models.py) | `EmbeddingVector`, `UserIntegration`, `CanonicalNode`, `NodeSource`, `AssociativeEdge`, `ConsultantNote` | SQLAlchemy 2.0 `DeclarativeBase` async ORM models aligned with PG17 SQL defaults and dialect-aware `EmbeddingVector(1536)`. |
 | [`vectra_db/session.py`](./vectra_db/session.py) | `TenantContext`, `tenant_session`, `reset_engine`, `rls_visibility_filter` | Async engine/session manager executing `SET LOCAL ROLE vectra_app` + `app.current_user_id`/`org_id` on PG17, SQLite `WAL` + `busy_timeout` + `foreign_keys=ON`, and SQLite RLS filter. |
+| [`vectra_db/age_sync.py`](./vectra_db/age_sync.py) | `sync_age_knowledge_graph`, `build_age_merge_node_sql`, `build_age_merge_edge_sql` | Idempotently `MERGE`s `CanonicalNode` vertices & `ASSOCIATIVE_EDGE` edges into PostgreSQL 17 Apache AGE (`vectra_knowledge_graph`) and grants read access to `vectra_app`. |
 | [`vectra_db/pg_queries.py`](./vectra_db/pg_queries.py) | `find_similar_canonical_nodes`, `execute_age_subgraph_query` | Native PostgreSQL 17 `pgvector` HNSW cosine distance (`<=>`) search & Apache AGE openCypher execution with graceful SQLite/relational fallback. |
 | [`vectra_db/vault.py`](./vectra_db/vault.py) | `KMSEnvelopeVault`, `EncryptedEnvelope` | `AES-256-GCM` envelope encryption with per-record wrapped 256-bit DEKs and optional per-tenant HKDF-SHA256 KEKs (worker-only decrypt). |
 | [`vectra_db/security.py`](./vectra_db/security.py) | `derive_tenant_kek_hkdf()` | Deterministic per-tenant 256-bit KEK derivation via `HKDF-SHA256`, consumed by `KMSEnvelopeVault`. |
@@ -70,7 +72,15 @@ $$\text{Composite\_Score}(i) = \operatorname{round}\!\left(\left(0.35 \cdot B_i 
 
 ---
 
-## 6. Verification Commands (`mise` / `uv`)
+## 6. Apache AGE Property Graph (`vectra_knowledge_graph`) Usage
+
+1. **Initialization**: [`sql/init_extensions_and_rls.sql`](./sql/init_extensions_and_rls.sql) creates `vectra_knowledge_graph` idempotently and grants `USAGE` + `SELECT` (plus default table privileges) to `vectra_app`.
+2. **Population**: `seed_database()` calls `sync_age_knowledge_graph(session)` ([`vectra_db/age_sync.py`](./vectra_db/age_sync.py)), which `MERGE`s every `CanonicalNode` vertex and `ASSOCIATIVE_EDGE` relationship on PostgreSQL 17 and returns `relational_fallback` on SQLite.
+3. **Live Querying**: Call `GET /api/graph/cypher?vertical=All%20Verticals&execute=true` (or `execute_age_subgraph_query()` inside `tenant_session()`). `session.py` pre-loads `'age'` before `SET LOCAL ROLE vectra_app`, and `build_safe_cypher_query()` filters `n`, `m`, and `r` by 3-tier RLS (`global` | `org_private` | `user_private`).
+
+---
+
+## 7. Verification Commands (`mise` / `uv`)
 
 ```bash
 mise run verify && mise run test

@@ -29,12 +29,20 @@ def _escape_cypher_literal(value: str) -> str:
     return cleaned.replace("'", "")
 
 
+def _rls_cypher_predicate(alias: str, safe_org: str, safe_user: str) -> str:
+    return (
+        f"({alias}.visibility = 'global' "
+        f"OR ({alias}.visibility = 'org_private' AND {alias}.owner_org_id = '{safe_org}') "
+        f"OR ({alias}.visibility = 'user_private' AND {alias}.owner_user_id = '{safe_user}'))"
+    )
+
+
 def build_safe_cypher_query(
     vertical: str = "All Verticals",
     tenant_user_id: str = "erik",
     tenant_org_id: str = "vectra-advisory",
 ) -> Dict[str, Any]:
-    """Return the parameterized, injection-safe Apache AGE openCypher SQL for the tenant's 3-tier RLS scope."""
+    """Return parameterized, injection-safe Apache AGE openCypher SQL enforcing 3-tier RLS on n, r, and m."""
     safe_user = _escape_cypher_literal(tenant_user_id)
     safe_org = _escape_cypher_literal(tenant_org_id)
     safe_vertical = _escape_cypher_literal(vertical)
@@ -43,16 +51,18 @@ def build_safe_cypher_query(
         if safe_vertical and safe_vertical != "All Verticals"
         else ""
     )
-    rls_clause = (
-        f"(n.visibility = 'global' "
-        f"OR (n.visibility = 'org_private' AND n.owner_org_id = '{safe_org}') "
-        f"OR (n.visibility = 'user_private' AND n.owner_user_id = '{safe_user}'))"
+    rls_clause = " AND ".join(
+        [
+            _rls_cypher_predicate("n", safe_org, safe_user),
+            _rls_cypher_predicate("m", safe_org, safe_user),
+            _rls_cypher_predicate("r", safe_org, safe_user),
+        ]
     )
     cypher = (
         "SELECT * FROM cypher('vectra_knowledge_graph', $$ "
         "MATCH (n:CanonicalNode)-[r:ASSOCIATIVE_EDGE]->(m:CanonicalNode) "
         f"WHERE {rls_clause} {vertical_clause} "
-        "RETURN n.slug, type(r), r.weight, m.slug "
+        "RETURN n.slug, r.relation_type, r.weight, m.slug "
         "$$) AS (source_slug agtype, relation agtype, weight agtype, target_slug agtype);"
     )
     return {"graph_name": "vectra_knowledge_graph", "open_cypher_sql": cypher}

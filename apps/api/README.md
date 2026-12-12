@@ -78,7 +78,7 @@
 
 ## 5. Sanitized 3-Tier RLS OpenCypher & `[[Wikilink]]` Edge Sync
 
-- `build_safe_cypher_query()` in [`graph_service.py`](./graph_service.py) strips injection characters and emits full `global` / `org_private` / `user_private` visibility predicates.
+- `build_safe_cypher_query()` in [`graph_service.py`](./graph_service.py) strips injection characters and emits full `global` / `org_private` / `user_private` visibility predicates across source node `n`, target node `m`, and edge `r`. Calling `GET /api/graph/cypher?vertical=...&execute=true` executes live openCypher against the populated PostgreSQL 17 Apache AGE `vectra_knowledge_graph` (`execution_backend: "apache_age"`) under `vectra_app`, falling back cleanly to `relational_fallback` on SQLite.
 - `sync_consultant_note_and_wikilinks()` parses `[[Target Node]]` links and upserts `user_private` `associative_edges`.
 
 ---

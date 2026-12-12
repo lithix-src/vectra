@@ -92,6 +92,12 @@ async def tenant_session(
     factory = get_session_factory()
     async with factory() as session:
         if _active_database_url().startswith("postgresql"):
+            # Pre-load Apache AGE shared library before switching to non-superuser `vectra_app`
+            try:
+                async with session.begin_nested():
+                    await session.execute(text("LOAD 'age'"))
+            except Exception:
+                pass
             if enforce_pg_role:
                 await session.execute(
                     text(

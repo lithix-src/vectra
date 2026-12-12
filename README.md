@@ -23,7 +23,7 @@
 | :--- | :--- | :--- | :--- |
 | **Dev & Agent Rules** | [`AGENTS.md`](./AGENTS.md) | Mandatory `350 + 20%` (`420` LOC) modularity cap, live doc sync, security invariants | [`AGENTS.md`](./AGENTS.md) |
 | **Session Continuity** | [`progress.md`](./progress.md) | Live workspace state, running services, verified baselines & container image retention (`<= 2` versions) | [`progress.md`](./progress.md) |
-| **WSL & Local Handoff** | [`HANDOFF.md`](./HANDOFF.md) | WSL / `D:\projects\vectra` workflow, Ollama setup, CLI runbook | [`HANDOFF.md`](./HANDOFF.md) |
+| **WSL & Local Handoff** | [`HANDOFF.md`](./HANDOFF.md) | WSL / local checkout workflow, Ollama setup, CLI runbook | [`HANDOFF.md`](./HANDOFF.md) |
 | **`vectra-db`** | [`packages/db`](./packages/db) | Postgres 17 (`pgvector` + `Apache AGE`), `ENABLE`+`FORCE` RLS, `AES-256-GCM` KMS + HKDF, Scoring & Seed | [`packages/db/README.md`](./packages/db/README.md) |
 | **`vectra-api`** | [`apps/api`](./apps/api) | Modular FastAPI routers, Sovereign Local LLM (`llm_runtime.py`), Zero-Trust MCP (`mcp_gateway.py`), `.pptx`/`.md` exports | [`apps/api/README.md`](./apps/api/README.md) |
 | **`vectra-workers`** | [`apps/workers`](./apps/workers) | Temporal.io workflows/activities, KMS worker-only decryption, RSS/Atom & SEC EDGAR collector scheduler | [`apps/workers/README.md`](./apps/workers/README.md) |

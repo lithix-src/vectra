@@ -31,4 +31,4 @@ VECTRA is Erik's multi-tenant Enterprise AI Intelligence & Advisory OS:
 - **S3** (Report-Specific `.pptx` Slides, Boardroom Synthesis & Live-Ollama Scheme Parity): Delivered & published (`7955872` on `main`/`dev`).
 - **S4** (Model Ecosystem Contextualization — Popular Business Models + Top 3 OSS Models across Library, Co-Pilot, Saved Reports, `.pptx`/`.md`, Boardroom & keyless public feeds): Delivered & verified on `slice/s4-model-ecosystem-context`.
 - **S5** (Container Networking `ollama:11434`, `pnpm lint`/`next build` Gates, `doctor` & `<= 350` LOC Trim): Ready for approval.
-- **S6** (Populate Apache AGE Graph, Strip Host Paths, Missing Doc ToCs & Publish `main`): Ready for approval.
+- **S6** (Populate Apache AGE `vectra_knowledge_graph`, 3-Tier `n`/`r`/`m` RLS OpenCypher, Strip Host Paths & Missing Doc ToCs): Delivered & live-verified on PG17 (`slice/s6-age-graph-portability`).

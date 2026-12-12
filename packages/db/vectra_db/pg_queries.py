@@ -185,7 +185,12 @@ async def execute_age_subgraph_query(
 
     try:
         async with session.begin_nested():
-            await session.execute(text("LOAD 'age'"))
+            try:
+                async with session.begin_nested():
+                    await session.execute(text("LOAD 'age'"))
+            except Exception:
+                # Non-superuser roles (e.g. `vectra_app`) reuse AGE already loaded in the backend session.
+                pass
             await session.execute(text('SET search_path = ag_catalog, "$user", public'))
             result = await session.execute(text(open_cypher_sql))
             rows = [

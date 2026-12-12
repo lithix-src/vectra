@@ -9,7 +9,7 @@
 ---
 
 ## 1. Workspace, Toolchain & Modularity Mandates
-- **Repository**: `git@github-vectra:lithix-src/vectra.git` (`https://github.com/lithix-src/vectra.git`, `branch: main`), checked out in WSL (`/home/erik/Projects/vectra`) and Windows (`D:\projects\vectra`).
+- **Repository**: `git@github-vectra:lithix-src/vectra.git` (`https://github.com/lithix-src/vectra.git`, `branch: main`), developed natively on the WSL2 Linux filesystem (`~/Projects/vectra`).
 - **Mandatory File-Size Budget ([`AGENTS.md`](./AGENTS.md))**:
   - Target **<= 350 lines** per authored file; **hard ceiling `420` lines (`350 + 20%`)**, enforced automatically by **Gate 2** in [`scripts/review_gates.py`](./scripts/review_gates.py) and `.git/hooks/pre-commit`.
   - Split growing modules via Python/TS **imports** and connect documentation via relative **Markdown links**.
@@ -28,7 +28,8 @@
    - [`packages/db/vectra_db/scoring.py`](./packages/db/vectra_db/scoring.py): `1536-d` deterministic/projected vectors, `0.84` cosine threshold, `extract_wikilinks()`, and real-time `compute_composite_score()` returning `base_signal_component`, `source_authority_component`, `graph_centrality_component`, `consultant_weight`, and `composite_score`.
    - [`packages/db/vectra_db/vault.py`](./packages/db/vectra_db/vault.py) & [`security.py`](./packages/db/vectra_db/security.py): `AES-256-GCM` KMS envelope encryption with per-tenant `derive_tenant_kek_hkdf()` wired into `KMSEnvelopeVault(tenant_id=...)`.
    - [`packages/db/Dockerfile.postgres`](./packages/db/Dockerfile.postgres) & [`models.py`](./packages/db/vectra_db/models.py): Combined Postgres 17 + Apache AGE + `pgvector` container with `VARCHAR(64)` IDs and `EmbeddingVector(1536)` PG/SQLite parity.
-   - [`packages/db/vectra_db/seed.py`](./packages/db/vectra_db/seed.py): Orchestrates [`seed_nodes_core.py`](./packages/db/vectra_db/seed_nodes_core.py), [`seed_nodes_verticals.py`](./packages/db/vectra_db/seed_nodes_verticals.py), and [`seed_relations.py`](./packages/db/vectra_db/seed_relations.py).
+   - [`packages/db/vectra_db/age_sync.py`](./packages/db/vectra_db/age_sync.py) & [`pg_queries.py`](./packages/db/vectra_db/pg_queries.py): Idempotent Apache AGE `vectra_knowledge_graph` `MERGE` synchronization (`sync_age_knowledge_graph`), native `pgvector` HNSW search, and 3-tier RLS openCypher execution under `vectra_app`.
+   - [`packages/db/vectra_db/seed.py`](./packages/db/vectra_db/seed.py): Orchestrates [`seed_nodes_core.py`](./packages/db/vectra_db/seed_nodes_core.py), [`seed_nodes_verticals.py`](./packages/db/vectra_db/seed_nodes_verticals.py), [`seed_relations.py`](./packages/db/vectra_db/seed_relations.py), and PostgreSQL AGE graph sync.
 
 2. **Sovereign Local LLM & Zero-Trust MCP API ([`apps/api/README.md`](./apps/api/README.md))**:
    - [`apps/api/auth.py`](./apps/api/auth.py) & [`state_store.py`](./apps/api/state_store.py): HMAC-SHA256 signed tenant tokens (`VECTRA_AUTH_MODE=dev|strict`, `POST /api/auth/token`), `VECTRA_ALLOWED_ORIGINS` CORS allowlist, and Redis/atomic-JSON `VectraStateStore` for PKCE, Boardroom sessions, collector schedules, and MCP audit logs.

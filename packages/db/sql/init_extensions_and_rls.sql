@@ -143,6 +143,9 @@ $$;
 
 GRANT USAGE ON SCHEMA public TO vectra_app;
 GRANT USAGE ON SCHEMA ag_catalog TO vectra_app;
+GRANT USAGE ON SCHEMA vectra_knowledge_graph TO vectra_app;
+GRANT SELECT ON ALL TABLES IN SCHEMA vectra_knowledge_graph TO vectra_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA vectra_knowledge_graph GRANT SELECT ON TABLES TO vectra_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON user_integrations, canonical_nodes, node_sources, associative_edges, consultant_notes TO vectra_app;
 
 -- user_integrations: strict owner_user_id isolation

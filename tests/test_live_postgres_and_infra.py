@@ -31,8 +31,10 @@ from graph_service import build_safe_cypher_query, execute_safe_cypher_query  # 
 from main import app  # noqa: E402
 from state_store import VectraStateStore  # noqa: E402
 from vectra_db import (  # noqa: E402
-    TenantContext, deterministic_embedding_1536, execute_age_subgraph_query,
-    find_similar_canonical_nodes, init_db_schema, reset_engine, seed_database, tenant_session,
+    AssociativeEdge, CanonicalNode, TenantContext, build_age_merge_edge_sql,
+    build_age_merge_node_sql, deterministic_embedding_1536, execute_age_subgraph_query,
+    find_similar_canonical_nodes, init_db_schema, reset_engine, seed_database,
+    sync_age_knowledge_graph, tenant_session,
 )
 
 LIVE_INFRA_SKIP = pytest.mark.skipif(
@@ -126,9 +128,52 @@ def test_execute_safe_cypher_query_injection_resistance(run_async) -> None:
         sql = res["open_cypher_sql"]
         assert sql.count("$$") == 2
         assert sql.count(";") == 1 and sql.endswith(";")
-        assert sql.count("'") == 14  # exactly 7 balanced single-quoted literals, zero breakout
+        assert sql.count("'") == 34  # 17 balanced single-quoted literals (graph + vertical + n/m/r 3-tier RLS)
+        assert "n.visibility = 'global'" in sql and "m.visibility = 'global'" in sql and "r.visibility = 'global'" in sql
         assert "Financial Services'" not in sql and "erik'" not in sql and "vectra-advisory'" not in sql
         assert res["execution_backend"] == "relational_fallback" and res["rows"] == []
+
+    run_async(_exercise())
+
+
+def test_age_sync_builders_and_sqlite_fallback(run_async) -> None:
+    """Apache AGE MERGE builders sanitize literals safely and sync degrades cleanly on SQLite."""
+    node = CanonicalNode(
+        id="n-1",
+        slug="test-slug",
+        title="Vendor's $$ Claim\nLine2",
+        summary_executive="e",
+        summary_technical="t",
+        summary_contrarian="c",
+        claim_vendor="v",
+        claim_builder="b",
+        claim_production="p",
+        industry_verticals=["Financial Services"],
+        maturity_stage="production_scale",
+        visibility="global",
+        owner_org_id="global",
+        owner_user_id="system",
+    )
+    edge = AssociativeEdge(
+        id="e-1",
+        source_node_id="n-1",
+        target_node_id="n-2",
+        relation_type="ENABLES",
+        weight=2.5,
+        visibility="global",
+        owner_org_id="global",
+        owner_user_id="system",
+    )
+    node_sql = build_age_merge_node_sql(node)
+    edge_sql = build_age_merge_edge_sql(edge)
+    assert node_sql.count("$$") == 2 and "Vendor\\'s  Claim Line2" in node_sql
+    assert edge_sql.count("$$") == 2 and "MERGE (n)-[r:ASSOCIATIVE_EDGE" in edge_sql
+
+    async def _exercise() -> None:
+        async with tenant_session(TenantContext(user_id="erik", org_id="vectra-advisory")) as session:
+            sync_res = await sync_age_knowledge_graph(session)
+            assert sync_res["synced"] is False
+            assert sync_res["execution_backend"] == "relational_fallback"
 
     run_async(_exercise())
 
@@ -174,7 +219,17 @@ def test_live_postgres17_force_rls_and_pgvector_hnsw() -> None:
             assert ranked and ranked[0][0].id == "node-jpm-agentic-kyc"
             cypher = build_safe_cypher_query(vertical="All Verticals", tenant_user_id="erik")
             age_res = await execute_age_subgraph_query(session, cypher["open_cypher_sql"])
-            assert age_res["execution_backend"] in {"apache_age", "relational_fallback"}
+            assert age_res["execution_backend"] == "apache_age", f"Expected live apache_age, got: {age_res}"
+            assert age_res["row_count"] >= 5
+            assert all(
+                {"source_slug", "relation", "weight", "target_slug"}.issubset(row.keys())
+                for row in age_res["rows"]
+            )
+            assert all(
+                row["source_slug"] != "foreign-tenant-classified-alpha"
+                and row["target_slug"] != "foreign-tenant-classified-alpha"
+                for row in age_res["rows"]
+            )
 
     try:
         asyncio.run(_exercise())

@@ -2,6 +2,15 @@
 
 > See [`AGENTS.md`](./AGENTS.md) for the mandatory `350 + 20%` (`420` LOC) modularity standard and [`DEPLOYMENT_AND_REVIEW_ARCHITECTURE.md`](./DEPLOYMENT_AND_REVIEW_ARCHITECTURE.md) for the 6-Gate local pre-commit review pipeline.
 
+## Table of Contents
+1. [High-Level System Architecture](#1-high-level-system-architecture)
+2. [Database Entity-Relationship Diagram (ERD)](#2-database-entity-relationship-diagram-erd)
+3. [Multi-Tenant Row-Level Security (RLS), AuthN & KMS Envelope Vault](#3-multi-tenant-row-level-security-rls-authn--kms-envelope-vault)
+4. [Canonical Clustering & Composite Score Mathematics (`scoring.py`)](#4-canonical-clustering--composite-score-mathematics-scoringpy)
+5. [Apache AGE Property Graph (`vectra_knowledge_graph`) Usage](#5-apache-age-property-graph-vectra_knowledge_graph-usage)
+
+---
+
 ## 1. High-Level System Architecture
 
 ```mermaid
@@ -172,3 +181,10 @@ $$\text{Authority\_Multiplier}(s) = \begin{cases} 3.0 & \text{Tier 1 (Primary Fi
 $$\text{Graph\_Centrality}(i) = \sum_{e \in E_i} w_e \cdot \alpha_{\text{rel}}(e), \quad \alpha_{\text{rel}} \in [3.5, 4.5]$$
 
 $$\text{Composite\_Score}(i) = \operatorname{round}\!\left(\left(0.35 \cdot B_i + \sum_{s \in S_i} \text{Authority\_Multiplier}(s) \cdot \text{Recency\_Decay}(s) \cdot 9.5 + \text{Graph\_Centrality}(i)\right) \times \operatorname{clip}(W_i, 0.5, 5.0),\; 1\right)$$
+
+---
+
+## 5. Apache AGE Property Graph (`vectra_knowledge_graph`) Usage
+
+- **Population & Idempotent Sync ([`age_sync.py`](./packages/db/vectra_db/age_sync.py))**: On PostgreSQL 17, `seed_database()` invokes `sync_age_knowledge_graph(session)` to idempotently `MERGE` all `CanonicalNode` vertices (carrying `id`, `slug`, `title`, `visibility`, `owner_org_id`, `owner_user_id`, `maturity_stage`, `industry_verticals`) and `ASSOCIATIVE_EDGE` relationships (`id`, `relation_type`, `weight`, `visibility`, `owner_org_id`, `owner_user_id`) into `vectra_knowledge_graph`, and grants read access on the graph schema to the non-superuser `vectra_app` role.
+- **Querying with 3-Tier RLS ([`graph_service.py`](./apps/api/graph_service.py), [`pg_queries.py`](./packages/db/vectra_db/pg_queries.py))**: `GET /api/graph/cypher?vertical=...&execute=true` builds an injection-safe openCypher query enforcing 3-tier RLS (`global` | `org_private` | `user_private`) across source node `n`, target node `m`, and edge `r`. On PostgreSQL 17, `tenant_session()` pre-loads `'age'` before switching to `vectra_app` so `execute_age_subgraph_query()` executes natively (`execution_backend: "apache_age"`); on SQLite, it degrades cleanly to `execution_backend: "relational_fallback"`.

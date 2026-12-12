@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from .age_sync import sync_age_knowledge_graph
 from .models import (
     AssociativeEdge,
     CanonicalNode,
@@ -29,7 +30,9 @@ async def seed_database(session: AsyncSession) -> dict[str, int]:
     """Idempotently populate encrypted integrations, canonical nodes, citations, edges, and notes."""
     existing = await session.execute(select(CanonicalNode).limit(1))
     if existing.scalars().first() is not None:
-        return {"seeded": 0}
+        age_res = await sync_age_knowledge_graph(session)
+        await session.commit()
+        return {"seeded": 0, "age_nodes_synced": int(age_res.get("nodes_synced", 0))}
 
     now = datetime.now(timezone.utc)
 
@@ -108,5 +111,11 @@ async def seed_database(session: AsyncSession) -> dict[str, int]:
             )
         )
 
+    await session.flush()
+    age_res = await sync_age_knowledge_graph(session)
     await session.commit()
-    return {"seeded": len(nodes_data)}
+    return {
+        "seeded": len(nodes_data),
+        "age_nodes_synced": int(age_res.get("nodes_synced", 0)),
+        "age_edges_synced": int(age_res.get("edges_synced", 0)),
+    }

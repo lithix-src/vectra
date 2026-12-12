@@ -14,6 +14,12 @@ from .scoring import (
     deterministic_embedding_1536,
     extract_wikilinks,
 )
+from .age_sync import (
+    DEFAULT_AGE_GRAPH,
+    build_age_merge_edge_sql,
+    build_age_merge_node_sql,
+    sync_age_knowledge_graph,
+)
 from .pg_queries import execute_age_subgraph_query, find_similar_canonical_nodes
 from .seed import seed_database
 from .session import (
@@ -40,8 +46,12 @@ __all__ = [
     "cosine_similarity",
     "deterministic_embedding_1536",
     "extract_wikilinks",
+    "DEFAULT_AGE_GRAPH",
+    "build_age_merge_edge_sql",
+    "build_age_merge_node_sql",
     "execute_age_subgraph_query",
     "find_similar_canonical_nodes",
+    "sync_age_knowledge_graph",
     "seed_database",
     "TenantContext",
     "get_engine",
