@@ -7,7 +7,11 @@ import SavedReportsLibraryList from "@/components/SavedReportsLibraryList";
 import TopicLibraryCard from "@/components/TopicLibraryCard";
 import { NodeContextMatchResult } from "@/lib/contextMatcher";
 import { KnowledgeSortMode, sortKnowledgeNodes } from "@/lib/knowledgeSort";
-import { ModelPresetId } from "@/lib/modelEcosystem";
+import {
+  evaluateModelContextFit,
+  ModelPresetId,
+  resolveSelectedModels,
+} from "@/lib/modelEcosystem";
 import {
   CanonicalNodeItem,
   CollectorPacksStatus,
@@ -95,6 +99,10 @@ export default function LeftRailSnapView({
   const [sortMode, setSortMode] = useState<KnowledgeSortMode>("ranked");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const sortedNodes = useMemo(() => sortKnowledgeNodes(nodes, sortMode), [nodes, sortMode]);
+  const selectedModels = useMemo(
+    () => resolveSelectedModels(activeModelContext, modelEcosystem?.all_models || []),
+    [activeModelContext, modelEcosystem]
+  );
   const hasActiveFilter = activeVertical !== "All Verticals" || activeModelContext.length > 0;
 
   return (
@@ -254,7 +262,7 @@ export default function LeftRailSnapView({
       <div
         id="left-library-scroll-list"
         data-lens={variantLens}
-        className="flex-1 min-h-[260px] max-h-[460px] lg:min-h-0 lg:max-h-none overflow-y-auto overscroll-contain space-y-2 pr-1"
+        className="flex-1 min-h-[160px] max-h-[210px] lg:min-h-0 lg:max-h-none overflow-y-auto overscroll-contain space-y-2 pr-1"
       >
         {libraryMode === "reports" ? (
           <SavedReportsLibraryList
@@ -277,6 +285,11 @@ export default function LeftRailSnapView({
               match={nodeMatchMap[node.id]}
               contextQuery={contextQuery}
               showOpenArticleAction={showOpenArticleAction}
+              matchedModelLabels={
+                selectedModels.length > 0
+                  ? evaluateModelContextFit(node, selectedModels).matchedLabels
+                  : []
+              }
               summaryText={getLensSummary(node)}
               onSelect={() => onSelectNode(node.id)}
               onOpenArticle={onOpenArticle}

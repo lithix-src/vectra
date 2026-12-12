@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
-import { BookOpen, Clock, ShieldCheck } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { BookOpen, ChevronDown, Clock, ShieldCheck } from "lucide-react";
 import { NodeContextMatchResult } from "@/lib/contextMatcher";
 import { formatRelativeFreshness, getLatestSourceTimestamp } from "@/lib/knowledgeSort";
 import { CanonicalNodeItem } from "@/types/vectra";
@@ -12,6 +12,7 @@ interface TopicLibraryCardProps {
   match?: NodeContextMatchResult;
   contextQuery: string;
   showOpenArticleAction: boolean;
+  matchedModelLabels?: string[];
   summaryText: string;
   onSelect: () => void;
   onOpenArticle?: () => void;
@@ -38,16 +39,20 @@ export default function TopicLibraryCard({
   match,
   contextQuery,
   showOpenArticleAction,
+  matchedModelLabels = [],
   summaryText,
   onSelect,
   onOpenArticle,
 }: TopicLibraryCardProps) {
   const cardRef = useRef<HTMLDivElement | null>(null);
+  const [manualExpand, setManualExpand] = useState(false);
+  const isExpanded = isSelected && (showOpenArticleAction || manualExpand);
   const showQueryMatch = contextQuery.trim().length > 0 && match?.primarySnippet;
   const freshness = formatRelativeFreshness(getLatestSourceTimestamp(node));
   const maturity = MATURITY_BADGE[node.maturity_stage] || MATURITY_BADGE.pilot;
 
   useEffect(() => {
+    if (!isSelected) setManualExpand(false);
     if (isSelected && cardRef.current) {
       cardRef.current.scrollIntoView({ block: "nearest", behavior: "smooth" });
     }
@@ -59,8 +64,8 @@ export default function TopicLibraryCard({
       id={`snap-node-card-${node.slug}`}
       role="button"
       tabIndex={0}
-      aria-expanded={isSelected}
-      data-expanded={isSelected ? "true" : "false"}
+      aria-expanded={isExpanded}
+      data-expanded={isExpanded ? "true" : "false"}
       onClick={onSelect}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
@@ -86,7 +91,7 @@ export default function TopicLibraryCard({
         </span>
       </div>
 
-      {isSelected ? (
+      {isExpanded ? (
         <div id={`expanded-topic-body-${node.slug}`} className="space-y-2.5 pt-0.5">
           <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
             <span className={`px-1.5 py-0.5 rounded border font-medium ${maturity.cls}`}>
@@ -174,13 +179,35 @@ export default function TopicLibraryCard({
           </p>
 
           <div className="flex items-center justify-between gap-2 pt-0.5 text-[10.5px] text-slate-500">
-            <span className="truncate">{node.industry_verticals[0] || "Enterprise AI"}</span>
-            {freshness && (
-              <span className="inline-flex items-center gap-1 font-mono shrink-0">
-                <Clock className="w-2.5 h-2.5" />
-                <span>{freshness}</span>
-              </span>
-            )}
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="truncate">{node.industry_verticals[0] || "Enterprise AI"}</span>
+              {matchedModelLabels.length > 0 && (
+                <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-[9.5px] text-emerald-300 truncate max-w-[125px]">
+                  {matchedModelLabels.slice(0, 2).join(" · ")}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {isSelected && !showOpenArticleAction && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setManualExpand(true);
+                  }}
+                  className="inline-flex items-center gap-0.5 text-[10px] text-sky-400 hover:text-sky-300"
+                >
+                  <span>Preview</span>
+                  <ChevronDown className="w-2.5 h-2.5" />
+                </button>
+              )}
+              {freshness && (
+                <span className="inline-flex items-center gap-1 font-mono">
+                  <Clock className="w-2.5 h-2.5" />
+                  <span>{freshness}</span>
+                </span>
+              )}
+            </div>
           </div>
         </>
       )}

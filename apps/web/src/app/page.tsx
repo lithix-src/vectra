@@ -95,7 +95,7 @@ export default function VectraAdvisoryWorkspace() {
       {ws.statusToast && (
         <div
           id="vectra-status-toast"
-          className="fixed bottom-24 right-4 z-50 bg-[#101722] border border-sky-400/60 text-sky-200 px-3.5 py-2 rounded shadow-2xl text-xs font-medium flex items-center gap-2"
+          className="fixed top-16 right-4 z-50 bg-[#101722]/95 backdrop-blur border border-sky-400/60 text-sky-200 px-3.5 py-2 rounded-lg shadow-2xl text-xs font-medium flex items-center gap-2"
         >
           <Sparkles className="w-4 h-4 text-sky-400 shrink-0" />
           <span>{ws.statusToast}</span>

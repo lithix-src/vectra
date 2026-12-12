@@ -103,7 +103,7 @@ export default function AssociativeGraphCanvas({
   }, [nodes, edges]);
 
   const handleFitGraph = useCallback(() => {
-    fgRef.current?.zoomToFit?.(260, 52);
+    fgRef.current?.zoomToFit?.(260, 86);
   }, []);
 
   const handleZoomStep = useCallback((factor: number) => {
@@ -119,7 +119,7 @@ export default function AssociativeGraphCanvas({
     const applyForces = (fg: any) => {
       installSpaciousGraphForces(fg);
       fg.d3ReheatSimulation?.();
-      fitTimer = setTimeout(() => fg.zoomToFit?.(240, 52), 450);
+      fitTimer = setTimeout(() => fg.zoomToFit?.(240, 86), 450);
     };
 
     if (fgRef.current) {
@@ -240,6 +240,7 @@ export default function AssociativeGraphCanvas({
         onEngineStop={handleFitGraph}
         onNodeClick={handleNodeClick}
         onNodeHover={(n: any) => setHoveredNodeId(n?.id || null)}
+        linkCurvature={0.14}
         linkDirectionalArrowLength={5}
         linkDirectionalArrowRelPos={0.86}
         linkWidth={(link: any) => (isIncidentLink(link) ? 2.1 : 0.9)}

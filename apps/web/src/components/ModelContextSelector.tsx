@@ -131,7 +131,10 @@ export default function ModelContextSelector({
                       : "bg-[#090D14] text-slate-400 border-slate-800 hover:text-slate-200"
                   }`}
                 >
-                  {shortModelLabel(m)} · {m.license.split(" ")[0]}
+                  {shortModelLabel(m)} ·{" "}
+                  {m.license.toLowerCase().includes("community")
+                    ? "Community"
+                    : m.license.split(" ")[0]}
                 </button>
               );
             })}
